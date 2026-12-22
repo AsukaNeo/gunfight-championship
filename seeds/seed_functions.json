@@ -1,0 +1,27 @@
+[
+ {
+  "start": "0x0003BE17",
+  "observed": false,
+  "note": "handler fragment in the engine main sub_00038310 (reached by address); lifted on its own"
+ },
+ {
+  "start": "0x0003BE96",
+  "observed": false,
+  "note": "jump target of the 0x3BE17 fragment inside sub_00038310"
+ },
+ {
+  "start": "0x0003BEB9",
+  "observed": false,
+  "note": "jump target of the 0x3BE17 fragment inside sub_00038310"
+ },
+ {
+  "start": "0x0003BEDD",
+  "observed": false,
+  "note": "jump target of the 0x3BE17 fragment inside sub_00038310 (linear-load flag clear)"
+ },
+ {
+  "start": "0x0003C0E0",
+  "observed": false,
+  "note": "jump target of the 0x3BE17 fragment inside sub_00038310"
+ }
+]

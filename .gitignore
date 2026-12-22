@@ -1,0 +1,58 @@
+# derived from the game: never commit
+src/recomp/gen/
+src/recomp/gen-locals/
+build-clang/
+build-locals/
+game/
+game_files/
+texdump/
+*.xbe
+*.iso
+*.xiso
+*.bmp
+*.png
+*.jpg
+*.wav
+*.bik
+*.log
+prof*.txt
+# build output
+build/
+build-release/
+dist/
+# local backups
+*.pre_*
+*.bak*
+# F12 captures from the game window (game-derived)
+screenshots/
+# project art is allowed
+!assets/
+!assets/*.png
+# your settings, written by the settings overlay (F10)
+gunfightchampionship.ini
+# frame dumps from runs (game-derived)
+shots*/
+ftrace/
+# the game's saves (E:\UDATA, E:\TDATA), written beside the game
+saves/
+# build_level_menu.py and zaxis_port.py caches, local build notes
+tools/__pycache__/
+build-status.txt
+*.stderr
+# ./run.sh output
+logs/
+# other local trees
+build-fix/
+patches-wip/
+
+# decompressed UC1 maps and walker output (game-derived)
+*.bin
+*.pkl
+
+# in-engine dumps (game-derived)
+dump/
+*.lin.raw
+
+# test overlays built from the game's own files
+devmods/
+mods/
