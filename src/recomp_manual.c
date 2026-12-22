@@ -21,6 +21,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
+#include <stdlib.h>
 
 /* ── ICALL trace ring buffer ───────────────────────────────── */
 
@@ -87,8 +88,12 @@ extern ptrdiff_t g_xbox_mem_offset;
  *       g_eax = result;
  *   }
  */
+static void uc1_trace_reader(void);
 recomp_func_t recomp_lookup_manual(uint32_t xbox_va)
 {
+    static int trace = -1;
+    if (trace < 0) trace = getenv("UC1_TRACE_READER") != NULL;
+    if (trace && xbox_va == 0x000269C0u) return uc1_trace_reader;
     /*
      * TODO: Add your overrides here. Examples:
      *
@@ -221,9 +226,85 @@ static void uc1_spin_wait_hook(uint32_t va)
     Sleep(0);
 }
 
+/* appMemcpy (0x000125C0, cdecl dst, src, count): an MMX block copy whose
+ * head and tail jump into unrolled movsb/movsd runs at a computed address
+ * (0x00012618 - n, 0x00012794 - n). The lifter turns those jumps into
+ * indirect tail calls to addresses that are not functions, and the first
+ * one (0x0001278F) ended in KeBugCheck at boot. A forward copy, as the
+ * original does; overlap handled the way rep movs would. */
+void sub_000125C0(void)
+{
+    uint32_t dst = MEM32(g_esp + 4), src = MEM32(g_esp + 8), n = MEM32(g_esp + 12);
+    uint8_t *base = (uint8_t *)g_xbox_mem_offset;
+    if (n) {
+        if (dst > src && dst < src + n) {
+            uint32_t i;                      /* forward, byte by byte, like rep movsb */
+            for (i = 0; i < n; i++)
+                base[dst + i] = base[src + i];
+        } else {
+            memmove(base + dst, base + src, n);
+        }
+    }
+    g_eax = dst;
+    g_esp += 4;
+}
+
+/* UC1_TRACE_READER=1: every file the engine opens through the Xbox file
+ * manager's CreateFileReader (sub_000269C0, thiscall, wide name at esp+4),
+ * with the code addresses on the guest stack (bring-up aid). */
+extern void sub_000269C0(void);
+static void uc1_trace_reader(void)
+{
+    uint8_t *m = (uint8_t *)g_xbox_mem_offset;
+    uint32_t name = MEM32(g_esp + 4), i;
+    char buf[260];
+    int n = 0, shown = 0;
+    while (n < 259 && name && *(uint16_t *)(m + name + 2 * n))
+        { buf[n] = (char)*(uint16_t *)(m + name + 2 * n); n++; }
+    buf[n] = 0;
+    fprintf(stderr, "[READER] %s  chain:", buf);
+    for (i = 0; i < 160 && shown < 14; i++) {
+        uint32_t v = MEM32(g_esp + 4 * i);
+        if (v >= 0x00011000u && v < 0x002C5AC0u) { fprintf(stderr, " %08X", v); shown++; }
+    }
+    {
+        uint32_t fm = MEM32(0x00409760u), k;
+        char a[128], b[128];
+        for (k = 0; k < 127 && *(uint16_t *)(m + fm + 8 + 2 * k); k++) a[k] = (char)*(uint16_t *)(m + fm + 8 + 2 * k);
+        a[k] = 0;
+        for (k = 0; k < 127 && *(uint16_t *)(m + fm + 0x2008 + 2 * k); k++) b[k] = (char)*(uint16_t *)(m + fm + 0x2008 + 2 * k);
+        b[k] = 0;
+        fprintf(stderr, "  fm=%08X trigger='%s' lin='%s' linear=%u save=%u", fm, a, b, MEM32(0x00419948u), MEM32(0x0041994Cu));
+    }
+    fprintf(stderr, "\n");
+    sub_000269C0();
+}
+
+/* UC1_D3D_PROBE=1: every 5 s, the D3D device's push-buffer and fence
+ * fields, read from a host thread (bring-up aid). */
+static DWORD WINAPI uc1_d3d_probe(LPVOID unused)
+{
+    uint8_t *m = (uint8_t *)g_xbox_mem_offset;
+    (void)unused;
+    for (;;) {
+        uint32_t dev, getp;
+        Sleep(5000);
+        dev = *(uint32_t *)(m + 0x002DAE28u);
+        if (!dev) { fprintf(stderr, "[D3DP] no device yet\n"); continue; }
+        getp = *(uint32_t *)(m + dev + 0x34);
+        fprintf(stderr, "[D3DP] dev=%08X +0=%08X +4=%08X +8=%08X +30=%08X +34=%08X *(+34)=%08X 21AC=%08X 21B0=%08X 21B4=%08X\n",
+                dev, *(uint32_t *)(m + dev), *(uint32_t *)(m + dev + 4), *(uint32_t *)(m + dev + 8),
+                *(uint32_t *)(m + dev + 0x30), getp, getp ? *(uint32_t *)(m + getp) : 0,
+                *(uint32_t *)(m + dev + 0x21AC), *(uint32_t *)(m + dev + 0x21B0), *(uint32_t *)(m + dev + 0x21B4));
+    }
+    return 0;
+}
+
 /* Called from main.c just before the lifted entry point. */
 void uc1_manual_init(void)
 {
     extern void (*g_xbox_spin_wait_hook)(uint32_t va);
     g_xbox_spin_wait_hook = uc1_spin_wait_hook;
+    if (getenv("UC1_D3D_PROBE"))
+        CreateThread(NULL, 0, uc1_d3d_probe, NULL, 0, NULL);
 }

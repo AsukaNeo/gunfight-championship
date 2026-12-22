@@ -152,10 +152,12 @@ static void uc1_default_env(void)
         { "RECOMP_USB_PORT",        "2" },
         { "RECOMP_KEYBOARD",        "1" },
         { "RECOMP_PB_EXEC",         "1" },   /* the NV2A executor draws */
-        /* The fence moves when the walk reaches D3D's own release. Mirroring
-         * D3D's counter told the engine work was done before it was, and it
-         * overwrote data the walk had not read yet. */
-        { "RECOMP_FENCE_SEM",       "1" },
+        /* The fence follows D3D's own counter (xbox_Nv2aMirrorFence below).
+         * Swords to a Gunfight 2 moves it from the pushbuffer's semaphore
+         * releases instead, but XDK 4928's D3D leaves its last fences
+         * unreleased that way: the first BlockOnTime (sub_002D21C0) waited
+         * for ever with the walk idle. */
+        { "RECOMP_FENCE_SEM",       "0" },
         /* Some frames the engine runs its visibility tests (a 133-index
          * proxy mesh) without setting their state, so they draw with colour
          * and depth writes on through whatever the last object left bound --
@@ -196,6 +198,29 @@ static void uc1_default_env(void)
         { "RECOMP_EXT_VMA",         "1" },
     };
     size_t i;
+    /* UC1_MAP=DM-Antalus: start in that map, as the console's own menus do
+     * by relaunching the title with the map's URL as its launch data
+     * (engine main, 0x00038563: an ANSI string there is the command line).
+     * The loader then reads System\<map>.lin. A URL with its own options
+     * (DM-Antalus?Game=...) is passed as it is. The intro movies wait for
+     * a button (their audio clock can stall here), so A is pressed every
+     * 2 s for the first 40 s. */
+    {
+        const char *map = getenv("UC1_MAP");
+        if (map && *map && !getenv("RECOMP_CMDLINE")) {
+            char url[512];
+            snprintf(url, sizeof url, strchr(map, '?') ? "%s" : "%s?Game=XGame.XDeathmatch", map);
+            _putenv_s("RECOMP_CMDLINE", url);
+        }
+        if (map && *map && !getenv("RECOMP_PAD_SCRIPT") && !getenv("RECOMP_PAD_PRESS")) {
+            char script[512] = "";
+            int ms;
+            for (ms = 2000; ms <= 40000; ms += 2000)
+                snprintf(script + strlen(script), sizeof script - strlen(script),
+                         "%s%d:a", script[0] ? "," : "", ms);
+            _putenv_s("RECOMP_PAD_SCRIPT", script);
+        }
+    }
     for (i = 0; i < sizeof defaults / sizeof defaults[0]; i++)
         if (!getenv(defaults[i][0]))
             _putenv_s(defaults[i][0], defaults[i][1]);
