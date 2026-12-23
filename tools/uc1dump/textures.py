@@ -155,6 +155,10 @@ def export(E, out, uswz=None):
         if img is not None:
             os.makedirs(os.path.dirname(base) or ".", exist_ok=True)
             px.png(base + ".png", img)
+            if fmt == 10 and rec.get("source") == "mips":   # heightmaps: keep all 16 bits
+                with open(base + ".r16", "wb") as f:
+                    f.write(s.b(loaded[0]["data"], loaded[0]["w"] * loaded[0]["h"] * 2))
+                rec["r16"] = os.path.relpath(base + ".r16", out).replace("\\", "/")
             rec["png"] = os.path.relpath(base + ".png", out).replace("\\", "/")
             if raw:
                 px.dds(base + ".dds", rec["w"], rec["h"], {3: b"DXT1", 7: b"DXT3", 8: b"DXT5"}[fmt], raw, rec["dds_mips"])

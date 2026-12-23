@@ -2,7 +2,7 @@
  * The asset dump's capture side: a snapshot of the guest's memory, taken
  * while no game code runs, for tools/uc1dump to walk.
  *
- * F9 in the game window, or UC1_DUMP_AFTER=<seconds>[,<seconds>...] after
+ * F8 in the game window, or UC1_DUMP_AFTER=<seconds>[,<seconds>...] after
  * start, writes
  * dump\<yyyymmdd-hhmmss>\ in the working folder (UC1_DUMP_DIR names
  * another parent):
@@ -120,7 +120,7 @@ static DWORD WINAPI uc1_dump_thread(LPVOID unused)
     }
     for (;;) {
         Sleep(100);
-        if (xbox_FramebufferKeyPresses(VK_F9) > 0)
+        if (xbox_FramebufferKeyPresses(VK_F8) > 0)
             uc1_snapshot();
         if (next < n && GetTickCount() - start >= due[next]) {
             next++;

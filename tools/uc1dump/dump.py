@@ -1,14 +1,18 @@
-"""dump.py - turn a snapshot from the game (F9 / UC1_DUMP_AFTER) into files.
+"""dump.py - turn a snapshot from the game (F8 / UC1_DUMP_AFTER) into files.
 
     py -3 tools/uc1dump/dump.py dump/<snapshot> [out folder]
 
 Writes, into <out> (default <snapshot>/out):
   objects.tsv        index, address, class, full name, flags: every object
   properties.jsonl   every non-script object's properties, by name, one per line
+  materials.json     every other Material (Shader, Combiner, FinalBlend...), with
+                     its properties and the texture it finally draws
   textures.json      every Texture: format, sizes, mips, where its pixels came from
   textures/          <full name>.png (and .dds for DXT, with all its mips)
-  staticmeshes/      <full name>.obj + staticmeshes.json (vertices, UVs, sections)
-  level/             BSP (Model) and terrain, OBJ + JSON
+  staticmeshes/      <full name>.obj (+ .uv.npy with every UV stream) and
+                     staticmeshes.json (bounds, sections, materials)
+  level/<map>/       bsp.obj + bsp.json (polygons, surfaces, texture axes),
+                     terrain<n>.obj + terrain.json, actors.json (placement)
 Needs numpy.
 """
 import json, os, sys, time
@@ -63,6 +67,31 @@ def main():
     with open(os.path.join(out, "textures.json"), "w", encoding="utf-8") as f:
         json.dump(recs, f, indent=1)
     print(f"textures: {sum(1 for r in recs if r.get('png'))} of {len(recs)} with pixels ({time.time() - t0:.0f} s)")
+
+    # Materials other than textures (Shader, Combiner, FinalBlend, TexPanner...):
+    # their properties and the texture each one finally draws.
+    from level import base_texture
+    path_to_obj = {E.path(o): o for i, o in E.objects()}
+    def is_material(c):
+        n = 0
+        while c and n < 12:
+            if E.oname(c) == "Material":
+                return True
+            c = E.s.u32(c + 0x2C); n += 1
+        return False
+    mats = []
+    for i, o in E.objects():
+        cn = E.cname(o)
+        if cn in ("Texture", "Cubemap") or not is_material(E.cls(o)):
+            continue
+        props = read_object(E, o)
+        for k in ("ObjectInternal", "Outer", "Name", "Class", "ObjectFlags", "bDeleteMe"):
+            props.pop(k, None)
+        mats.append(dict(name=E.path(o), cls=cn, base_texture=base_texture(E, path_to_obj, E.path(o)),
+                         props=jsonable(props)))
+    with open(os.path.join(out, "materials.json"), "w", encoding="utf-8") as f:
+        json.dump(mats, f, indent=1)
+    print(f"materials: {len(mats)} ({sum(1 for m in mats if m['base_texture'])} reach a texture)")
 
     for mod in ("staticmeshes", "level"):
         try:
