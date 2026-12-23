@@ -33,9 +33,12 @@ def d3d_records(E):
     want = {}
     for i, o in E.objects():
         if E.cname(o) in ("Texture", "Cubemap"):
-            ri = s.u32(o + 0xBC)
-            if ri and s.ok(ri, 12):
-                want[(s.u32(ri + 4), s.u32(ri + 8))] = o
+            ris = [s.u32(o + 0xBC)]
+            if E.cname(o) == "Cubemap":           # the cube's own copy, ahead of the 2D one
+                ris.insert(0, read_object(E, o).get("CubemapRenderInterface") or 0)
+            for ri in ris:
+                if ri and s.ok(ri, 12):
+                    want.setdefault((s.u32(ri + 4), s.u32(ri + 8)), []).append(o)
     los = np.array(sorted({k[0] for k in want}), dtype=np.uint32)
     found = {}
     for va, n, off in s.r:
@@ -44,9 +47,27 @@ def d3d_records(E):
             key = (int(a[i]), int(a[i + 1]))
             if key in want:
                 dt = int(a[i + 10])
-                if s.ok(dt, 20) and (s.u32(dt) & 0x70000) == 0x40000:
-                    found[want[key]] = dt
+                # a texture resource whose Format says 2 or 3 dimensions
+                if s.ok(dt, 20) and (s.u32(dt) & 0x70000) == 0x40000 \
+                        and (s.u32(dt + 12) >> 4) & 15 in (2, 3):
+                    for o in want[key]:
+                        # a Cubemap keeps the cube texture if it has one
+                        if o not in found or (s.u32(dt + 12) & 4 and not s.u32(found[o] + 12) & 4):
+                            found[o] = dt
     return found
+
+def mip_chain_bytes(kind, w, h, mips):
+    """Bytes of one face's mip chain, as D3D lays it out."""
+    total = 0
+    for k in range(max(1, mips)):
+        mw, mh = max(1, w >> k), max(1, h >> k)
+        if kind.startswith("dxt"):
+            total += max(1, (mw + 3) // 4) * max(1, (mh + 3) // 4) * (8 if kind == "dxt1" else 16)
+        else:
+            total += mw * mh * {"l8": 1, "g16": 2, "565": 2, "1555": 2, "4444": 2}.get(kind, 4)
+    return total
+
+CUBE_FACES = ("px", "nx", "py", "ny", "pz", "nz")   # D3DCUBEMAP_FACES order
 
 def d3d_info(s, dt):
     data, fmt, size = s.u32(dt + 4), s.u32(dt + 12), s.u32(dt + 16)
@@ -152,6 +173,26 @@ def export(E, out, uswz=None):
                             fmt = {"dxt1": 3, "dxt3": 7, "dxt5": 8}[kind]
         except Exception as e:                       # a bad record should not stop the rest
             rec["error"] = repr(e)
+        if img is None and t in d3d and rec.get("source") is None:
+            inf = d3d_info(s, d3d[t])
+            name, kind, swz = D3DFMT.get(inf["code"], ("0x%02X" % inf["code"], None, 0))
+            if kind and inf["cube"]:
+                # Six faces back to back, each a full mip chain padded to
+                # 128 bytes (the Xbox cube face alignment).
+                try:
+                    w, h = inf["w"], inf["h"]
+                    step = (mip_chain_bytes(kind, w, h, inf["mips"]) + 127) & ~127
+                    rec.update(d3d_format=name, source="d3d_cube", w=w, h=h, faces=[])
+                    os.makedirs(os.path.dirname(base) or ".", exist_ok=True)
+                    for f, tag in enumerate(CUBE_FACES):
+                        data = s.b(inf["addr"] + f * step, mip_chain_bytes(kind, w, h, 1))
+                        face = decode(kind, data, w, h, bool(swz)) if data else None
+                        if face is None:
+                            break
+                        px.png(base + "_" + tag + ".png", face)
+                        rec["faces"].append(os.path.relpath(base + "_" + tag + ".png", out).replace("\\", "/"))
+                except Exception as e:
+                    rec["error"] = repr(e)
         if img is not None:
             os.makedirs(os.path.dirname(base) or ".", exist_ok=True)
             px.png(base + ".png", img)
