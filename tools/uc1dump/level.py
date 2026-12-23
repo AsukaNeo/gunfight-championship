@@ -120,16 +120,33 @@ def terrain_obj(E, hm, tr, fn):
     m = s.u32(hm + 0xAC)
     w, h, data = s.u32(m + 4), s.u32(m + 8), s.u32(m + 0x1C)
     raw = s.b(data, w * h * 2) if data else None
-    if not raw:
-        return False
-    H = np.frombuffer(raw, "<u2").reshape(h, w).astype(np.float64)
     loc, sc = tr["Location"], tr["TerrainScale"]
+    if raw:
+        H = np.frombuffer(raw, "<u2").reshape(h, w).astype(np.float64)
+        V = [(loc["X"] + (x - w / 2) * sc["X"], loc["Y"] + (y - h / 2) * sc["Y"],
+              loc["Z"] + (H[y, x] - 32768) * sc["Z"] / 256) for y in range(h) for x in range(w)]
+        src = "heightmap"
+    else:
+        # Most maps free the heightmap's pixels once the sectors are built.
+        # The TerrainInfo keeps its own world-space copy (ATerrainInfo::Vertices,
+        # +0x11D0 in UC1): find the w*h FVector array whose first vertex sits
+        # at the heightmap's corner.
+        V, src = None, "TerrainInfo vertices"
+        x0, y0 = loc["X"] - w / 2 * sc["X"], loc["Y"] - h / 2 * sc["Y"]
+        for off in range(0x400, 0x1800, 4):
+            d, n = s.u32(tr["_addr"] + off), s.i32(tr["_addr"] + off + 4)
+            if n != w * h or not d or not s.ok(d, n * 12):
+                continue
+            A = np.frombuffer(s.b(d, n * 12), "<f4").reshape(n, 3).astype(np.float64)
+            if abs(A[0, 0] - x0) < 1 and abs(A[0, 1] - y0) < 1:
+                V = [tuple(r) for r in A]
+                break
+        if V is None:
+            return False
     with open(fn, "w", newline="\n") as f:
-        f.write(f"# {tr['name']}: {w}x{h} heightmap {tr['TerrainMap']}\n")
-        for y in range(h):
-            for x in range(w):
-                f.write("v %.3f %.3f %.3f\n" % (loc["X"] + (x - w / 2) * sc["X"], loc["Y"] + (y - h / 2) * sc["Y"],
-                                                loc["Z"] + (H[y, x] - 32768) * sc["Z"] / 256))
+        f.write(f"# {tr['name']}: {w}x{h} {tr['TerrainMap']} (from {src})\n")
+        for v in V:
+            f.write("v %.3f %.3f %.3f\n" % v)
         for y in range(h):
             for x in range(w):
                 f.write("vt %.6f %.6f\n" % (x / (w - 1), 1 - y / (h - 1)))
@@ -180,11 +197,13 @@ def export(E, out):
                         "TerrainMap", "Layers", "DecoLayers", "DecoLayerOffset", "Inverted",
                         "TerrainSectorSize", "bKCollisionHalfRes", "DrawScale", "DrawScale3D")}
                 keep["name"] = a["name"]
+                keep["_addr"] = path_to_obj[a["name"]]
                 terr.append(keep)
         for k, tr in enumerate(terr):
             hm = path_to_obj.get(tr.get("TerrainMap"))
             if hm and terrain_obj(E, hm, tr, os.path.join(d, f"terrain{k}.obj")):
                 tr["obj"] = f"terrain{k}.obj"
+            tr.pop("_addr", None)
         with open(os.path.join(d, "terrain.json"), "w") as f:
             json.dump(terr, f, indent=1)
         print(f"{pkg}: {len(terr)} terrain(s)")
