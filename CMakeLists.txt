@@ -29,6 +29,7 @@ add_executable(${PROJECT_NAME} WIN32
     src/game_import.c            # first-run setup from a disc image or folder
     src/xiso.c                   # Xbox disc image reader
     src/prof_sampler.c           # sampling profiler, off unless RECOMP_PROF=1
+    src/uc1_controls.c           # Settings > Controls: mouse aim, controls card
     src/uc1_dump.c               # F8 / UC1_DUMP_AFTER: guest memory snapshot for tools/uc1dump
     ${RECOMP_GEN_SOURCES}
 )
@@ -36,7 +37,8 @@ target_include_directories(${PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/src/recomp
     ${XBOXRECOMP_DIR}/include
-    ${XBOXRECOMP_DIR}/src/video  # game_options.h: the Gameplay tab
+    ${XBOXRECOMP_DIR}/src/video  # game_options.h, fb_game.h, fb_ui.h: the settings menu
+    ${XBOXRECOMP_DIR}/src/input  # mkb_input.h: mouse aim
     # recomp_types.h, which the lifted code includes: a fresh lift
     # writes none, so a build from build.bat takes the toolkit's.
     ${XBOXRECOMP_DIR}/templates/runtime
