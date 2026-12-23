@@ -225,9 +225,15 @@ static void uc1_default_env(void)
             _putenv_s("RECOMP_PAD_SCRIPT", script);
         }
     }
-    for (i = 0; i < sizeof defaults / sizeof defaults[0]; i++)
-        if (!getenv(defaults[i][0]))
+    /* A default set to "-" (RECOMP_GPU_8BIT=-) is left off, for trying the
+     * game without it: most switches are on whenever they are set at all. */
+    for (i = 0; i < sizeof defaults / sizeof defaults[0]; i++) {
+        const char *v = getenv(defaults[i][0]);
+        if (!v)
             _putenv_s(defaults[i][0], defaults[i][1]);
+        else if (!strcmp(v, "-"))
+            _putenv_s(defaults[i][0], "");
+    }
 
     /* The renderer: Vulkan unless [display] renderer=d3d11 (Vulkan falls
      * back to Direct3D 11 itself if it won't start), or the CPU with
