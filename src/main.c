@@ -199,6 +199,7 @@ static void uc1_default_env(void)
         { "RECOMP_SCREEN_TEXMAT",   "1" },   /* menu arrows turned by the texture matrix */
         { "RECOMP_SCREEN_FLAT_W",   "1" },   /* the Tutorial's fogless BSP read as pixels */
         { "RECOMP_FF_TEXGEN",       "1" },   /* terrain layers' UVs come from texgen */
+        { "RECOMP_FF_LIGHTING",     "1" },   /* static meshes are lit by the hardware lights; their own colours are black */
         /* Address space above RAM, tracked page by page. The engine's
          * allocator walks the address space with VirtualQuery for a free
          * 64 KB-aligned range and reserves there; without the tracker the
