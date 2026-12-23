@@ -495,7 +495,9 @@ static void uc1_launcher(void)
 #else
     int on = v && strcmp(v, "0") != 0;
 #endif
-    if (!on)
+    /* A copy the game relaunched itself into (menu to match) goes straight
+     * on: the player already pressed Play in the first one. */
+    if (!on || getenv("RECOMP_RELAUNCHED"))
         return;
     xbox_LauncherRun(UC1_VERSION);
     if (getenv("UC1_PB_BACKEND_SET")) {
