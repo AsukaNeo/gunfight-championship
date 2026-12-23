@@ -48,5 +48,15 @@
   "start": "0x002A93E0",
   "observed": false,
   "note": "CRT math table entry at 0x3F7280"
+ },
+ {
+  "start": "0x000301F0",
+  "observed": true,
+  "note": "Indirect-call target observed at runtime; decodes as a function body."
+ },
+ {
+  "start": "0x0021C0C7",
+  "observed": true,
+  "note": "PsCreateSystemThreadEx StartContext1 observed at runtime; decodes as a function body."
  }
 ]

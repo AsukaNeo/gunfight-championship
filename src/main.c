@@ -191,10 +191,11 @@ static void uc1_default_env(void)
         { "RECOMP_GPU_8BIT",        "1" },
         { "RECOMP_FB_WINDOW",       "1" },
         { "RECOMP_PRESENT_ON_CLEAR","1" },
-        /* Pre-transformed draws with eye-space fog left on, thousands a
-         * frame, fog by specular alpha on the GPU instead of falling to the
-         * CPU rasteriser: 18 -> 60 fps on DM-Asbestos. */
-        { "RECOMP_GPU_SCREEN_FOG",  "1" },
+        /* A batch with eye-space fog on is 3D. Terrain patches and meshes
+         * near the map origin fit the screen in world units, and the
+         * toolkit's screen-space guess took them for pixels: drawn flat over
+         * the screen on the GPU, or on the CPU at 18 fps. */
+        { "RECOMP_FOG_MEANS_3D",    "1" },
         /* Address space above RAM, tracked page by page. The engine's
          * allocator walks the address space with VirtualQuery for a free
          * 64 KB-aligned range and reserves there; without the tracker the
@@ -212,8 +213,22 @@ static void uc1_default_env(void)
     {
         const char *map = getenv("UC1_MAP");
         if (map && *map && !getenv("RECOMP_CMDLINE")) {
+            /* The game type a map's prefix asks for, as the Instant Action
+             * menu picks it (System\*.int GameType lines). */
+            static const char *const types[][2] = {
+                { "CTF-", "XGame.xCTFGame" }, { "BR-", "XGame.xBombingRun" },
+                { "DOM-", "XGame.xDoubleDom" },
+            };
+            const char *game = "XGame.XDeathmatch";
             char url[512];
-            snprintf(url, sizeof url, strchr(map, '?') ? "%s" : "%s?Game=XGame.XDeathmatch", map);
+            size_t k;
+            for (k = 0; k < sizeof types / sizeof types[0]; k++)
+                if (!_strnicmp(map, types[k][0], strlen(types[k][0])))
+                    game = types[k][1];
+            if (strchr(map, '?'))
+                snprintf(url, sizeof url, "%s", map);
+            else
+                snprintf(url, sizeof url, "%s?Game=%s", map, game);
             _putenv_s("RECOMP_CMDLINE", url);
         }
         if (map && *map && !getenv("RECOMP_PAD_SCRIPT") && !getenv("RECOMP_PAD_PRESS")) {
@@ -855,6 +870,10 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
                 && (int)GetPrivateProfileIntA("game", "skip_intros", -1, ini) < 0)
             _putenv_s("RECOMP_SKIP_INTROS", "1");
         xbox_FramebufferSettingsLoad();     /* before the first movie */
+    }
+    {
+        extern void uc1_controls_init(void);    /* uc1_controls.c */
+        uc1_controls_init();
     }
     uc1_launcher();
 
