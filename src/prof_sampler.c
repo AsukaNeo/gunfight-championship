@@ -1,4 +1,5 @@
-/* RECOMP_PROF=1: sample every thread's IP, rewrite prof.txt every 10 s.
+/* RECOMP_PROF=1: sample every thread's IP, rewrite prof.txt every 10 s
+ * (RECOMP_PROF_AFTER=<s> starts sampling that late).
  * "<rva> <count> <slot>" in exe, "M <count> <slot> <module>" outside, "T <slot> <tid>". */
 #define _CRT_SECURE_NO_WARNINGS
 #define WIN32_LEAN_AND_MEAN
@@ -49,8 +50,12 @@ static void dump(DWORD secs, unsigned ticks) {
 static DWORD WINAPI prof_thread(LPVOID unused) {
     DWORD me = GetCurrentThreadId(), pid = GetCurrentProcessId();
     HANDLE th[MAXT]; int ts[MAXT]; int n = 0; unsigned ticks = 0;
-    DWORD t0 = GetTickCount(), lastref = t0 - 2000, lastdump = t0;
+    DWORD t0, lastref, lastdump;
+    const char *after = getenv("RECOMP_PROF_AFTER");   /* seconds: skip the load */
     (void)unused;
+    if (after && atoi(after) > 0)
+        Sleep((DWORD)atoi(after) * 1000);
+    t0 = GetTickCount(); lastref = t0 - 2000; lastdump = t0;
     for (;;) {
         DWORD now = GetTickCount();
         if (now - lastref >= 1000) {

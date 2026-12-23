@@ -191,6 +191,10 @@ static void uc1_default_env(void)
         { "RECOMP_GPU_8BIT",        "1" },
         { "RECOMP_FB_WINDOW",       "1" },
         { "RECOMP_PRESENT_ON_CLEAR","1" },
+        /* Pre-transformed draws with eye-space fog left on, thousands a
+         * frame, fog by specular alpha on the GPU instead of falling to the
+         * CPU rasteriser: 18 -> 60 fps on DM-Asbestos. */
+        { "RECOMP_GPU_SCREEN_FOG",  "1" },
         /* Address space above RAM, tracked page by page. The engine's
          * allocator walks the address space with VirtualQuery for a free
          * 64 KB-aligned range and reserves there; without the tracker the
@@ -225,11 +229,10 @@ static void uc1_default_env(void)
         if (!getenv(defaults[i][0]))
             _putenv_s(defaults[i][0], defaults[i][1]);
 
-    /* The renderer: the GPU back end, Direct3D 11 unless [display]
-     * renderer=vulkan (which falls back to Direct3D 11 itself if Vulkan won't
-     * start), or the CPU with renderer=software. Direct3D 11 stays the default
-     * until Vulkan is measured here: this game runs hundreds of visibility
-     * tests a second, the case where Vulkan was slower in another port.
+    /* The renderer: Vulkan unless [display] renderer=d3d11 (Vulkan falls
+     * back to Direct3D 11 itself if it won't start), or the CPU with
+     * renderer=software. Vulkan by default: Direct3D 11 draws UC1's BSP
+     * surfaces as flat grey sheets (DM-Asbestos, 2026-12-22).
      * Settled here, before anything asks, because the back end is chosen
      * once. The ini is the one the window reads (fb_present.c): RECOMP_INI,
      * then the working directory, then beside the exe. UC1_PB_BACKEND_SET
@@ -257,9 +260,10 @@ static void uc1_default_env(void)
                 strncat(ini, "\\gunfightchampionship.ini", sizeof ini - strlen(ini) - 1);
             }
         }
-        GetPrivateProfileStringA("display", "renderer", "gpu", val, sizeof val, ini);
+        GetPrivateProfileStringA("display", "renderer", "vulkan", val, sizeof val, ini);
         _putenv_s("RECOMP_PB_BACKEND", !_stricmp(val, "software") ? "cpu"
-                                       : !_stricmp(val, "vulkan") ? "vulkan" : "d3d11");
+                                       : !_stricmp(val, "d3d11") || !_stricmp(val, "gpu") ? "d3d11"
+                                       : "vulkan");          /* the window saves D3D11 as "gpu" */
         _putenv_s("UC1_PB_BACKEND_SET", "1");
 
         /* [display] frame_rate: the game's frame rate, 60 (the console's)
@@ -829,6 +833,22 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
             free(xbe_data);
             return 1;
         }
+    }
+    {
+        /* The Atari logo and the intro, for "Skip intro movies" ([game]
+         * skip_intros). The game goes straight on when one is missing. On by
+         * default until the ini says otherwise: the game draws its movies
+         * through a video overlay this port doesn't show yet, so they play
+         * as a black screen that waits on the sound. */
+        extern void xbox_PathSetIntroMovies(const char *names);
+        extern void xbox_FramebufferSettingsLoad(void);
+        char ini[MAX_PATH];
+        xbox_PathSetIntroMovies("atari.wmv;UCIntro.wmv");
+        uc1_ini_path(ini, sizeof ini);
+        if (!getenv("RECOMP_SKIP_INTROS")
+                && (int)GetPrivateProfileIntA("game", "skip_intros", -1, ini) < 0)
+            _putenv_s("RECOMP_SKIP_INTROS", "1");
+        xbox_FramebufferSettingsLoad();     /* before the first movie */
     }
     uc1_launcher();
 
