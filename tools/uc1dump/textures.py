@@ -28,32 +28,44 @@ D3DFMT = {0x00: ("L8", "l8", 1), 0x02: ("A1R5G5B5", "1555", 1), 0x03: ("X1R5G5B5
           0x28: ("G16", "g16", 1)}
 
 def d3d_records(E):
-    """CacheId -> D3D texture address, from the render device's records."""
+    """CacheId -> D3D texture address, from the render device's records.
+
+    A Texture's RenderInterface (+0xBC) has its CacheId at +0x04; the device
+    record for it keeps the D3D texture at +0x28. A Cubemap's
+    CubemapRenderInterface has its CacheId at +0x08, and its record keeps the
+    cube texture at +0x2C (DM-Antalus: Antalus_b, 32x32 DXT1, six mips)."""
     s = E.s
     want = {}
     for i, o in E.objects():
-        if E.cname(o) in ("Texture", "Cubemap"):
-            ris = [s.u32(o + 0xBC)]
-            if E.cname(o) == "Cubemap":           # the cube's own copy, ahead of the 2D one
-                ris.insert(0, read_object(E, o).get("CubemapRenderInterface") or 0)
-            for ri in ris:
-                if ri and s.ok(ri, 12):
-                    want.setdefault((s.u32(ri + 4), s.u32(ri + 8)), []).append(o)
+        cn = E.cname(o)
+        if cn in ("Texture", "Cubemap"):
+            ri = s.u32(o + 0xBC)
+            if ri and s.ok(ri, 12):
+                want.setdefault((s.u32(ri + 4), s.u32(ri + 8)), []).append((o, False))
+            if cn == "Cubemap":
+                cri = read_object(E, o).get("CubemapRenderInterface") or 0
+                if cri and s.ok(cri, 16):
+                    want.setdefault((s.u32(cri + 8), s.u32(cri + 12)), []).append((o, True))
     los = np.array(sorted({k[0] for k in want}), dtype=np.uint32)
     found = {}
     for va, n, off in s.r:
         a = np.frombuffer(s.m, dtype="<u4", count=n // 4, offset=off)
         for i in np.nonzero(np.isin(a[:-16], los))[0]:
             key = (int(a[i]), int(a[i + 1]))
-            if key in want:
-                dt = int(a[i + 10])
-                # a texture resource whose Format says 2 or 3 dimensions
-                if s.ok(dt, 20) and (s.u32(dt) & 0x70000) == 0x40000 \
-                        and (s.u32(dt + 12) >> 4) & 15 in (2, 3):
-                    for o in want[key]:
-                        # a Cubemap keeps the cube texture if it has one
-                        if o not in found or (s.u32(dt + 12) & 4 and not s.u32(found[o] + 12) & 4):
-                            found[o] = dt
+            if key not in want:
+                continue
+            for o, cube in want[key]:
+                dt = int(a[i + (11 if cube else 10)])
+                # a texture resource whose Format says 2 or 3 dimensions,
+                # a cube exactly when a cube was asked for
+                if not (s.ok(dt, 20) and (s.u32(dt) & 0x70000) == 0x40000
+                        and (s.u32(dt + 12) >> 4) & 15 in (2, 3)):
+                    continue
+                if bool(s.u32(dt + 12) & 4) != cube:
+                    continue
+                # a Cubemap keeps the cube texture if it has one
+                if o not in found or (cube and not s.u32(found[o] + 12) & 4):
+                    found[o] = dt
     return found
 
 def mip_chain_bytes(kind, w, h, mips):
