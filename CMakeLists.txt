@@ -29,6 +29,7 @@ add_executable(${PROJECT_NAME} WIN32
     src/game_import.c            # first-run setup from a disc image or folder
     src/xiso.c                   # Xbox disc image reader
     src/prof_sampler.c           # sampling profiler, off unless RECOMP_PROF=1
+    src/uc1_dump.c               # F9 / UC1_DUMP_AFTER: guest memory snapshot for tools/uc1dump
     ${RECOMP_GEN_SOURCES}
 )
 target_include_directories(${PROJECT_NAME} PRIVATE

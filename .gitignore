@@ -56,3 +56,4 @@ dump/
 # test overlays built from the game's own files
 devmods/
 mods/
+__pycache__/

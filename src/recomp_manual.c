@@ -305,6 +305,10 @@ void uc1_manual_init(void)
 {
     extern void (*g_xbox_spin_wait_hook)(uint32_t va);
     g_xbox_spin_wait_hook = uc1_spin_wait_hook;
+    {
+        extern void uc1_dump_init(void);   /* uc1_dump.c */
+        uc1_dump_init();
+    }
     if (getenv("UC1_D3D_PROBE"))
         CreateThread(NULL, 0, uc1_d3d_probe, NULL, 0, NULL);
 }
