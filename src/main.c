@@ -198,6 +198,7 @@ static void uc1_default_env(void)
         { "RECOMP_FOG_MEANS_3D",    "1" },
         { "RECOMP_SCREEN_TEXMAT",   "1" },   /* menu arrows turned by the texture matrix */
         { "RECOMP_SCREEN_FLAT_W",   "1" },   /* the Tutorial's fogless BSP read as pixels */
+        { "RECOMP_FF_TEXGEN",       "1" },   /* terrain layers' UVs come from texgen */
         /* Address space above RAM, tracked page by page. The engine's
          * allocator walks the address space with VirtualQuery for a free
          * 64 KB-aligned range and reserves there; without the tracker the
