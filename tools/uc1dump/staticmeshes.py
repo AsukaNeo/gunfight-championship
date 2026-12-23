@@ -12,6 +12,11 @@ UStaticMesh (UC1):
         +0x10 CoordinateIndex)
   +0xC4 IndexBuffer: +0x04 TArray<u16>
   +0xFC Materials (script property: Material, EnableCollision)
+
+UStaticMeshInstance (one per StaticMeshActor, its StaticMeshInstance property):
+  +0x38 ColorStream, the placement's baked lighting: TArray<FColor> at +0x04,
+        one per mesh vertex. Some are all black: those meshes are meant to be
+        lit by the hardware lights at run time (the port's RECOMP_FF_LIGHTING).
 """
 import json, os, struct
 import numpy as np
@@ -124,6 +129,41 @@ def export(E, out):
         index.append(rec)
     with open(os.path.join(out, "staticmeshes.json"), "w") as f:
         json.dump(index, f, indent=1)
+    export_instances(E, out)
     good = sum(1 for r in index if "obj" in r)
     print(f"static meshes: {good} of {len(index)}; vertices inside their box: "
           f"{min([r['inside_bbox'] for r in index if 'obj' in r] or [0])} worst")
+
+
+def export_instances(E, out):
+    """Each StaticMeshActor's baked vertex lighting, as RGBA uint8 .npy."""
+    s = E.s
+    idir = os.path.join(out, "staticmeshes", "instances")
+    os.makedirs(idir, exist_ok=True)
+    rows = []
+    for i, a in E.objects():
+        if E.cname(a) != "StaticMeshActor":
+            continue
+        try:
+            props = read_object(E, a)
+        except Exception:
+            continue
+        name = props.get("StaticMeshInstance")
+        inst = E.find(name) if isinstance(name, str) else None
+        rec = dict(actor=E.path(a), mesh=props.get("StaticMesh"), instance=name)
+        if inst:
+            d, n = _arr(s, inst + 0x3C)
+            b = s.b(d, n * 4) if d and 0 < n < 200000 else None
+            if b:
+                c = np.frombuffer(b, np.uint8).reshape(n, 4)[:, [2, 1, 0, 3]]
+                fn = os.path.join(idir, E.path(a) + ".npy")
+                np.save(fn, c)
+                rec.update(vertices=n, colors=os.path.relpath(fn, out).replace("\\", "/"),
+                           mean_rgb=round(float(c[:, :3].mean()), 1),
+                           all_black=bool(c[:, :3].max() == 0))
+        rows.append(rec)
+    with open(os.path.join(out, "staticmesh_instances.json"), "w") as f:
+        json.dump(rows, f, indent=1)
+    got = [r for r in rows if "colors" in r]
+    print(f"static mesh instances: {len(got)} of {len(rows)} with baked colours, "
+          f"{sum(1 for r in got if r['all_black'])} all black")
