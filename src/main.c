@@ -229,7 +229,10 @@ static void uc1_default_env(void)
             for (k = 0; k < sizeof types / sizeof types[0]; k++)
                 if (!_strnicmp(map, types[k][0], strlen(types[k][0])))
                     game = types[k][1];
-            if (strchr(map, '?'))
+            /* The Tutorial maps (DM-SG1..3) need their own game type, which
+             * the map names itself: give them none, or they crash as
+             * Deathmatch (TutGame(Level.Game) is then a bad cast). */
+            if (strchr(map, '?') || !_strnicmp(map, "DM-SG", 5))
                 snprintf(url, sizeof url, "%s", map);
             else
                 snprintf(url, sizeof url, "%s?Game=%s", map, game);
