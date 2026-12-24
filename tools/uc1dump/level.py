@@ -129,16 +129,19 @@ def terrain_obj(E, hm, tr, fn):
     else:
         # Most maps free the heightmap's pixels once the sectors are built.
         # The TerrainInfo keeps its own world-space copy (ATerrainInfo::Vertices,
-        # +0x11D0 in UC1): find the w*h FVector array whose first vertex sits
-        # at the heightmap's corner.
+        # +0x11D0 in UC1): find the FVector array whose first w*h vertices
+        # run from the heightmap's first corner to its last. It can be longer
+        # (DOM-ScorchedEarth: 1024 of its own, then 15360 more of a flat grid).
         V, src = None, "TerrainInfo vertices"
         x0, y0 = loc["X"] - w / 2 * sc["X"], loc["Y"] - h / 2 * sc["Y"]
+        x1, y1 = x0 + (w - 1) * sc["X"], y0 + (h - 1) * sc["Y"]
         for off in range(0x400, 0x1800, 4):
             d, n = s.u32(tr["_addr"] + off), s.i32(tr["_addr"] + off + 4)
-            if n != w * h or not d or not s.ok(d, n * 12):
+            if n < w * h or n > 1 << 20 or not d or not s.ok(d, w * h * 12):
                 continue
-            A = np.frombuffer(s.b(d, n * 12), "<f4").reshape(n, 3).astype(np.float64)
-            if abs(A[0, 0] - x0) < 1 and abs(A[0, 1] - y0) < 1:
+            A = np.frombuffer(s.b(d, w * h * 12), "<f4").reshape(w * h, 3).astype(np.float64)
+            if (abs(A[0, 0] - x0) < 1 and abs(A[0, 1] - y0) < 1 and
+                    abs(A[-1, 0] - x1) < 1 and abs(A[-1, 1] - y1) < 1):
                 V = [tuple(r) for r in A]
                 break
         if V is None:
