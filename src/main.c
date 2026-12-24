@@ -938,6 +938,13 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         }
         uc1_portable_saves(save_dir);
         uc1_mods();
+        {
+            extern void uc1_unlock_all(const char *game_dir, const char *cache_root,
+                                       const char *ini);    /* uc1_unlock.c */
+            char ini[MAX_PATH];
+            uc1_ini_path(ini, sizeof ini);
+            uc1_unlock_all(s_game_dir, save_dir, ini);
+        }
         xbox_path_init(YOUR_GAME_DIR, save_dir);
     }
 

@@ -30,6 +30,7 @@ add_executable(${PROJECT_NAME} WIN32
     src/xiso.c                   # Xbox disc image reader
     src/prof_sampler.c           # sampling profiler, off unless RECOMP_PROF=1
     src/uc1_controls.c           # Settings > Controls: mouse aim, controls card
+    src/uc1_unlock.c             # unlock all: ladders and Survival open, from patched copies
     src/uc1_dump.c               # F8 / UC1_DUMP_AFTER: guest memory snapshot for tools/uc1dump
     ${RECOMP_GEN_SOURCES}
 )
