@@ -48,6 +48,8 @@ effects.
 
 - **Modern controls** by default: fire on the triggers, weapons on the bumpers.
   The game's Original layout is one setting away
+- Every ladder and Survival open from the start (`unlock_all=0` under
+  `[game]` in the ini turns it off)
 - Mouse aim for keyboard players (Settings > Controls)
 - Higher render resolutions, windowed or fullscreen
 - Xbox and PlayStation pads, or keyboard and mouse
