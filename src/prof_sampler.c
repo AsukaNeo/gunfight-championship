@@ -1,6 +1,9 @@
 /* RECOMP_PROF=1: sample every thread's IP, rewrite prof.txt every 10 s
  * (RECOMP_PROF_AFTER=<s> starts sampling that late).
- * "<rva> <count> <slot>" in exe, "M <count> <slot> <module>" outside, "T <slot> <tid>". */
+ * "<rva> <count> <slot>" in exe, "M <count> <slot> <module>" outside, "T <slot> <tid>".
+ * RECOMP_PROF=2 holds each frame's samples until its flip: a frame that took
+ * over 30 ms flip to flip files them under slot+100, so the slow frames'
+ * work stands apart from the rest (2026-12-24). */
 #define _CRT_SECURE_NO_WARNINGS
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -8,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdint.h>
 #define NB (1u << 20)
 #define MAXT 64
 #define MAXM 64
@@ -16,6 +20,17 @@ static ULONG_PTR g_base, g_end; static char g_out[MAX_PATH];
 static DWORD g_tid[MAXT]; static int g_nt;
 static ULONG_PTR g_mbase[MAXM]; static char g_mname[MAXM][64]; static int g_nm;
 static unsigned g_mcnt[MAXM][MAXT];
+extern uint32_t xbox_Nv2aFlipCount(void);
+static int g_mode;
+#define NPEND 4096
+static unsigned long long g_pend[NPEND]; static int g_npend;
+static void add(unsigned long long k);
+static void hold(unsigned long long k) { if (g_npend < NPEND) g_pend[g_npend++] = k; else add(k); }
+static void frame_end(int slow) {
+    for (int i = 0; i < g_npend; i++)
+        add(slow ? g_pend[i] + (100ull << 32) : g_pend[i]);
+    g_npend = 0;
+}
 static void add(unsigned long long k) {
     unsigned h = (unsigned)((k * 0x9E3779B97F4A7C15ull) >> 44) & (NB - 1);
     while (g_cnt[h] && g_key[h] != k) h = (h + 1) & (NB - 1);
@@ -56,7 +71,17 @@ static DWORD WINAPI prof_thread(LPVOID unused) {
     if (after && atoi(after) > 0)
         Sleep((DWORD)atoi(after) * 1000);
     t0 = GetTickCount(); lastref = t0 - 2000; lastdump = t0;
+    LARGE_INTEGER qf, qlast; uint32_t flips = 0;
+    QueryPerformanceFrequency(&qf); QueryPerformanceCounter(&qlast);
     for (;;) {
+        if (g_mode == 2) {
+            uint32_t f = xbox_Nv2aFlipCount();
+            if (f != flips) {
+                LARGE_INTEGER q; QueryPerformanceCounter(&q);
+                frame_end((q.QuadPart - qlast.QuadPart) * 1000 / qf.QuadPart > 30);
+                flips = f; qlast = q;
+            }
+        }
         DWORD now = GetTickCount();
         if (now - lastref >= 1000) {
             for (int i = 0; i < n; i++) CloseHandle(th[i]);
@@ -84,7 +109,7 @@ static DWORD WINAPI prof_thread(LPVOID unused) {
 #else
             ULONG_PTR ip = (ULONG_PTR)c.Eip;
 #endif
-            if (ip >= g_base && ip < g_end) add(((unsigned long long)ts[i] << 32) | (unsigned)(ip - g_base));
+            if (ip >= g_base && ip < g_end) (g_mode == 2 ? hold : add)(((unsigned long long)ts[i] << 32) | (unsigned)(ip - g_base));
             else g_mcnt[mod_of(ip)][ts[i]]++;
         }
         ticks++;
@@ -95,6 +120,7 @@ static DWORD WINAPI prof_thread(LPVOID unused) {
 static void __cdecl prof_init(void) {
     const char *e = getenv("RECOMP_PROF");
     if (!e || !*e || *e == '0') return;
+    g_mode = atoi(e);
     HMODULE m = GetModuleHandleA(NULL);
     IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)((BYTE *)m + ((IMAGE_DOS_HEADER *)m)->e_lfanew);
     g_base = (ULONG_PTR)m; g_end = g_base + nt->OptionalHeader.SizeOfImage;

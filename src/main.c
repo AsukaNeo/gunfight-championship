@@ -152,12 +152,6 @@ static void uc1_default_env(void)
         { "RECOMP_USB_PORT",        "2" },
         { "RECOMP_KEYBOARD",        "1" },
         { "RECOMP_PB_EXEC",         "1" },   /* the NV2A executor draws */
-        /* The fence follows D3D's own counter (xbox_Nv2aMirrorFence below).
-         * Swords to a Gunfight 2 moves it from the pushbuffer's semaphore
-         * releases instead, but XDK 4928's D3D leaves its last fences
-         * unreleased that way: the first BlockOnTime (sub_002D21C0) waited
-         * for ever with the walk idle. */
-        { "RECOMP_FENCE_SEM",       "0" },
         /* Some frames the engine runs its visibility tests (a 133-index
          * proxy mesh) without setting their state, so they draw with colour
          * and depth writes on through whatever the last object left bound --
@@ -194,7 +188,12 @@ static void uc1_default_env(void)
          * reaches them. The default mirrors report work done before the
          * pushbuffer walk has read it, and the engine then refilled vertex
          * buffers still to be drawn: for a frame, meshes vanished and big
-         * translucent wedges crossed the view (DM-Molten, 2026-12-24). */
+         * translucent wedges crossed the view (DM-Molten, 2026-12-24). It also
+         * took out most of the stutter: frames over 20 ms in a Gael bot match
+         * went from 144 to 6. An earlier "0" above it won (first entry wins),
+         * so until 2026-12-24 evening this was never on; that entry said the
+         * first BlockOnTime (sub_002D21C0) once waited for ever this way,
+         * which menus, attract mode and matches no longer show. */
         { "RECOMP_FENCE_SEM",       "1" },
         { "RECOMP_FB_WINDOW",       "1" },
         { "RECOMP_PRESENT_ON_CLEAR","1" },
