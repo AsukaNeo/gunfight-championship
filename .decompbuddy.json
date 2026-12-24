@@ -1,0 +1,5 @@
+{
+  "title": "Unreal Championship (Gunfight Championship)",
+  "description": "Gunfight Championship is Unreal Championship for the original Xbox, recompiled to run natively on Windows: no emulator. Alpha: ladder matches against bots play from the menus to the scoreboard in full 3D at 60 fps on Vulkan, with a Modern twin-trigger control scheme or the original one. Not every map and mode has been played through yet, and split-screen is untested.",
+  "install_notes": "Needs your own Unreal Championship for the original Xbox, the USA release (version 1285, default.xbe SHA-1 033ca51236732b6357919e0b7814ff6496689b8a), as a disc image (.iso) or its files. Unzip the release anywhere outside Program Files, start gunfightchampionship.exe and choose your disc image or game folder when it asks. A disc image is unpacked next to the exe, so leave about 1 GB free. Needs 64-bit Windows 10 or 11 and a graphics card with Vulkan (Direct3D 11 as a fallback)."
+}

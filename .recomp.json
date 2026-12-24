@@ -1,0 +1,45 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Unreal Championship",
+  "system": "Xbox",
+  "type": "recomp",
+  "original": {
+    "region": "USA",
+    "revision": "1285",
+    "sha1": "033ca51236732b6357919e0b7814ff6496689b8a"
+  },
+  "project": "Gunfight Championship",
+  "status": "released",
+  "targets": [
+    "Windows"
+  ],
+  "toolchain": "Xboxrecomp",
+  "started": "2026-12-22",
+  "notes": "Alpha. Ladder matches against bots play from the menus to the scoreboard in full 3D at 60 fps on Vulkan, with Modern (twin-trigger) or Original controls. Needs your own copy (USA, version 1285). Known: one shadow can look wrong, split-screen is untested, and only some maps and modes have been played through.",
+  "approach": "Static recompilation of the XBE to C with xboxrecomp; NV2A pushbuffers drawn by a Vulkan back end (Direct3D 11 fallback)",
+  "maintainers": [
+    {
+      "name": "AsukaNeo",
+      "link": "https://github.com/AsukaNeo"
+    }
+  ],
+  "links": [
+    {
+      "label": "Download",
+      "url": "https://github.com/AsukaNeo/gunfight-championship/releases"
+    },
+    {
+      "label": "Source",
+      "url": "https://github.com/AsukaNeo/gunfight-championship"
+    }
+  ],
+  "tags": [
+    "alpha",
+    "launcher"
+  ],
+  "help": [
+    "Playing every map and mode",
+    "Split-screen",
+    "Testing on more graphics cards"
+  ]
+}
