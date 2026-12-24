@@ -1367,10 +1367,94 @@ index 3a3996f..115f6fe 100644
  static inline void stl_le_phys(void *as, hwaddr addr, uint32_t val) {
      (void)as;
 diff --git a/src/apu/apu_state.h b/src/apu/apu_state.h
-index f17f75f..9324ed0 100644
+index f17f75f..5abe87a 100644
 --- a/src/apu/apu_state.h
 +++ b/src/apu/apu_state.h
-@@ -386,6 +386,9 @@ typedef struct MCPXAPUVoiceFilter {
+@@ -201,10 +201,16 @@ static inline float run_svf(sv_filter *sv, float in) {
+ #define HRTF_BUFLEN             (HRTF_NUM_TAPS + HRTF_MAX_DELAY_SAMPLES)
+ #define HRTF_PARAM_SMOOTH_ALPHA 0.01f
+ 
++/* [hr1] The history is kept twice over (buf[i] == buf[i + HRTF_BUFLEN]) so a
++ * tap reads it without wrapping, and the coefficients stop being smoothed
++ * once a step leaves them unchanged (settled), until new targets come. Same
++ * output, bit for bit; the filter was most of the APU thread's time with
++ * many 3D voices (Unreal Championship's tutorial: 74% of a core). */
+ typedef struct {
+     int buf_pos;
++    int settled;
+     struct {
+-        float buf[HRTF_BUFLEN];
++        float buf[2 * HRTF_BUFLEN];
+         float hrir_coeff_cur[HRTF_NUM_TAPS];
+         float hrir_coeff_tar[HRTF_NUM_TAPS];
+     } ch[2];
+@@ -225,6 +231,7 @@ static inline void hrtf_filter_clear_history(HrtfFilter *f) {
+ static inline void
+ hrtf_filter_set_target_params(HrtfFilter *f, float hrir_coeff[2][HRTF_NUM_TAPS],
+                               float itd) {
++    f->settled = 0;
+     f->itd_tar = fmaxf(-(float)HRTF_MAX_DELAY_SAMPLES,
+                         fminf(itd, (float)HRTF_MAX_DELAY_SAMPLES));
+     for (int ch = 0; ch < 2; ch++) {
+@@ -246,14 +253,24 @@ static inline float hrtf_filter_smooth_param(float cur, float tar) {
+ }
+ 
+ static inline void hrtf_filter_step_parameters(HrtfFilter *f) {
++    int changed = 0;
++    if (f->settled)
++        return;
+     for (int ch = 0; ch < 2; ch++) {
+         float *cc = f->ch[ch].hrir_coeff_cur;
+         float *ct = f->ch[ch].hrir_coeff_tar;
+         for (int k = 0; k < HRTF_NUM_TAPS; k++) {
+-            cc[k] = hrtf_filter_smooth_param(cc[k], ct[k]);
++            float v = hrtf_filter_smooth_param(cc[k], ct[k]);
++            changed |= v != cc[k];
++            cc[k] = v;
+         }
+     }
+-    f->itd_cur = hrtf_filter_smooth_param(f->itd_cur, f->itd_tar);
++    {
++        float v = hrtf_filter_smooth_param(f->itd_cur, f->itd_tar);
++        changed |= v != f->itd_cur;
++        f->itd_cur = v;
++    }
++    f->settled = !changed;
+ }
+ 
+ static inline void hrtf_filter_process(HrtfFilter *f,
+@@ -264,20 +281,21 @@ static inline void hrtf_filter_process(HrtfFilter *f,
+         for (int ch = 0; ch < 2; ch++) {
+             float *buf = f->ch[ch].buf;
+             float *coeff = f->ch[ch].hrir_coeff_cur;
+-            buf[f->buf_pos] = in[n][ch];
++            buf[f->buf_pos] = buf[f->buf_pos + HRTF_BUFLEN] = in[n][ch];
+             float d = f->itd_cur * (ch == 0 ? +1.0f : -1.0f);
+             if (d < 0.0f) d = 0.0f;
+             int di = (int)d;
+             float dfrac = d - di;
+             float acc = 0.0f;
+-            for (int k = 0; k < HRTF_NUM_TAPS; k++) {
+-                int idx1 = (f->buf_pos - di - k + HRTF_BUFLEN) % HRTF_BUFLEN;
+-                float s = buf[idx1];
+-                if (dfrac > 0.0f) {
+-                    int idx2 = (idx1 - 1 + HRTF_BUFLEN) % HRTF_BUFLEN;
+-                    s = s * (1 - dfrac) + buf[idx2] * dfrac;
+-                }
+-                acc += coeff[k] * s;
++            /* buf_pos - di - k, wrapped, is the same slot as this index into
++             * the doubled history: always within 1 .. 2 * HRTF_BUFLEN - 1. */
++            const float *at = buf + f->buf_pos + HRTF_BUFLEN - di;
++            if (dfrac > 0.0f) {
++                for (int k = 0; k < HRTF_NUM_TAPS; k++)
++                    acc += coeff[k] * (at[-k] * (1 - dfrac) + at[-k - 1] * dfrac);
++            } else {
++                for (int k = 0; k < HRTF_NUM_TAPS; k++)
++                    acc += coeff[k] * at[-k];
+             }
+             out[n][ch] = acc;
+         }
+@@ -386,6 +404,9 @@ typedef struct MCPXAPUVoiceFilter {
      float rs_last[2], rs_next[2], rs_pos;
      int   rs_have;
      sv_filter svf[2];
@@ -1380,7 +1464,7 @@ index f17f75f..9324ed0 100644
      HrtfFilter hrtf;
      float gain_prev[8];     /* each bin's gain at the end of the last frame */
      bool gain_valid;
-@@ -494,6 +497,7 @@ struct MCPXAPUState {
+@@ -494,6 +515,7 @@ struct MCPXAPUState {
      /* The sequencer's sample counter (what XGSCNT reads back). Resets when
       * the title writes XGSCNT; advances 48 kHz while the sequencer runs. */
      uint64_t sample_count;

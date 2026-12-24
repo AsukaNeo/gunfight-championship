@@ -189,6 +189,7 @@ static void uc1_default_env(void)
          * the game's CPU time; 76-112 fps in a match at a 120 Hz vblank
          * against 47-86 (2026-12-21). */
         { "RECOMP_GPU_8BIT",        "1" },
+        { "RECOMP_GPU_16BIT",       "1" },   /* the Tutorial's last stage draws into an R5G6B5 target: 30 fps on the CPU rasteriser */
         { "RECOMP_FB_WINDOW",       "1" },
         { "RECOMP_PRESENT_ON_CLEAR","1" },
         /* A batch with eye-space fog on is 3D. Terrain patches and meshes
