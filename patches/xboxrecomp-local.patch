@@ -14081,7 +14081,7 @@ index 0000000..546518c
 +#endif
 \ No newline at end of file
 diff --git a/src/kernel/nv2a_pb_exec.c b/src/kernel/nv2a_pb_exec.c
-index fa82d87..bd7e9a6 100644
+index fa82d87..030dc39 100644
 --- a/src/kernel/nv2a_pb_exec.c
 +++ b/src/kernel/nv2a_pb_exec.c
 @@ -32,12 +32,6 @@
@@ -14235,7 +14235,18 @@ index fa82d87..bd7e9a6 100644
      for (i = 0; i < s_tex_use_count; i++) {
          if (s_tex_use[i].offset == s_gpu.texs[0].offset
           && s_tex_use[i].color  == s_gpu.texs[0].color) {
-@@ -561,7 +599,22 @@ static int fetch_attr(const VertexAttr *a, uint32_t index, float out[4])
+@@ -555,13 +593,32 @@ static uint32_t attr_elem_bytes(const VertexAttr *a)
+  * caller sees a degenerate vertex rather than reading past the array. */
+ static int fetch_attr(const VertexAttr *a, uint32_t index, float out[4])
+ {
+-    const uint8_t *mem = (const uint8_t *)xbox_GetMemoryOffset();
++    /* [fa1] The guest base never moves once mapped: read it once rather than
++     * call across files for every attribute of every vertex (3.8% of the
++     * walker in GunValkyrie's boosts, 2026-12-23). */
++    static const uint8_t *s_mem;
++    const uint8_t *mem = s_mem ? s_mem : (s_mem = (const uint8_t *)xbox_GetMemoryOffset());
+     const uint8_t *p;
+     uint32_t i;
  
      out[0] = out[1] = out[2] = 0.0f;
      out[3] = 1.0f;
@@ -14259,7 +14270,37 @@ index fa82d87..bd7e9a6 100644
          return 0;
      if (s_gpu.inline_active) {
          /* The batch arrived as INLINE_ARRAY, so `offset` is a byte offset into
-@@ -623,6 +676,25 @@ static uint32_t surface_bpp(void);
+@@ -585,10 +642,10 @@ static int fetch_attr(const VertexAttr *a, uint32_t index, float out[4])
+         /* A DWORD 0xAARRGGBB, so little-endian bytes are B,G,R,A -- not the
+          * component order of every other format here. Returned as R,G,B,A so
+          * callers need not know which format the title chose. */
+-        out[0] = (float)p[2] / 255.0f;
+-        out[1] = (float)p[1] / 255.0f;
+-        out[2] = (float)p[0] / 255.0f;
+-        out[3] = (float)p[3] / 255.0f;
++        out[0] = (float)p[2] * (1.0f / 255.0f);
++        out[1] = (float)p[1] * (1.0f / 255.0f);
++        out[2] = (float)p[0] * (1.0f / 255.0f);
++        out[3] = (float)p[3] * (1.0f / 255.0f);
+         return 1;
+     case 2:                                  /* float */
+         for (i = 0; i < a->size && i < 4; i++)
+@@ -596,12 +653,12 @@ static int fetch_attr(const VertexAttr *a, uint32_t index, float out[4])
+         return 1;
+     case 4:                                  /* unsigned byte, normalised */
+         for (i = 0; i < a->size && i < 4; i++)
+-            out[i] = (float)p[i] / 255.0f;
++            out[i] = (float)p[i] * (1.0f / 255.0f);
+         return 1;
+     /* The formats 3D geometry uses and screen-space quads never did. */
+     case 1:                                  /* signed short, normalised */
+         for (i = 0; i < a->size && i < 4; i++)
+-            out[i] = (float)((const int16_t *)p)[i] / 32767.0f;
++            out[i] = (float)((const int16_t *)p)[i] * (1.0f / 32767.0f);
+         return 1;
+     case 5:                                  /* signed short, as is */
+         for (i = 0; i < a->size && i < 4; i++)
+@@ -623,6 +680,25 @@ static uint32_t surface_bpp(void);
  
  static void note_drawn(void)
  {
@@ -14285,7 +14326,7 @@ index fa82d87..bd7e9a6 100644
      if (!s_gpu.drawn_stale && s_gpu.drawn_offset
          && s_gpu.clip_w * s_gpu.clip_h < s_gpu.drawn_w * s_gpu.drawn_h)
          return;
-@@ -674,7 +746,24 @@ static uint32_t surface_bpp(void)
+@@ -674,7 +750,24 @@ static uint32_t surface_bpp(void)
   * after-draw dumps stand down then, or they would put duplicate frames into
   * the sequence. */
  static int s_flip_dumping;
@@ -14310,7 +14351,7 @@ index fa82d87..bd7e9a6 100644
  static void dump_surface_bmp(void)
  {
      const char *prefix = getenv("RECOMP_FB_DUMP");
-@@ -684,7 +773,6 @@ static void dump_surface_bmp(void)
+@@ -684,7 +777,6 @@ static void dump_surface_bmp(void)
      uint32_t pitch = drawn ? s_gpu.drawn_pitch : s_gpu.pitch;
      uint32_t cx = drawn ? s_gpu.drawn_x : s_gpu.clip_x;
      uint32_t cy = drawn ? s_gpu.drawn_y : s_gpu.clip_y;
@@ -14318,7 +14359,7 @@ index fa82d87..bd7e9a6 100644
      char path[512];
      uint32_t w = drawn ? s_gpu.drawn_w : s_gpu.clip_w;
      uint32_t h = drawn ? s_gpu.drawn_h : s_gpu.clip_h, y, x;
-@@ -769,6 +857,14 @@ static void surface_apply_clip(void)
+@@ -769,6 +861,14 @@ static void surface_apply_clip(void)
      s_gpu.aa_sx = (float)sx;
      s_gpu.aa_sy = (float)sy;
  
@@ -14333,7 +14374,7 @@ index fa82d87..bd7e9a6 100644
      s_gpu.clip_x = (s_gpu.clip_raw_h & 0xFFFF) * sx;
      s_gpu.clip_w = ((s_gpu.clip_raw_h >> 16) & 0xFFFF) * sx;
      s_gpu.clip_y = (s_gpu.clip_raw_v & 0xFFFF) * sy;
-@@ -778,18 +874,10 @@ static void surface_apply_clip(void)
+@@ -778,18 +878,10 @@ static void surface_apply_clip(void)
  /* ---- Render back end (nv2a_backend.h) ------------------------------- */
  
  static const Nv2aBackend *s_backend;
@@ -14353,7 +14394,7 @@ index fa82d87..bd7e9a6 100644
  }
  
  static int backend_draws(void)
-@@ -871,36 +959,66 @@ int nv2a_backend_decode_texture(const Nv2aTexture *tex, uint32_t *argb_out)
+@@ -871,36 +963,66 @@ int nv2a_backend_decode_texture(const Nv2aTexture *tex, uint32_t *argb_out)
      return ok;
  }
  
@@ -14441,7 +14482,7 @@ index fa82d87..bd7e9a6 100644
  
      /* A back end clears colour and/or depth/stencil itself (flags are the
       * CLEAR_SURFACE bits: Z 0x1, stencil 0x2, colour 0xF0). */
-@@ -917,6 +1035,10 @@ static void clear_surface(uint32_t param)
+@@ -917,6 +1039,10 @@ static void clear_surface(uint32_t param)
          s_gpu.clears++;
          return;
      }
@@ -14452,7 +14493,7 @@ index fa82d87..bd7e9a6 100644
      if (!(param & NV097_CLEAR_COLOR_MASK))
          return;                            /* depth/stencil only */
      if (!s_gpu.color_offset || !s_gpu.pitch || !s_gpu.clip_h || bpp == 0)
-@@ -929,58 +1051,33 @@ static void clear_surface(uint32_t param)
+@@ -929,58 +1055,33 @@ static void clear_surface(uint32_t param)
              return;
          s_gpu.color_base = base;
      }
@@ -14527,7 +14568,7 @@ index fa82d87..bd7e9a6 100644
          note_drawn();
      s_gpu.clears++;
      /* Progress markers, interleaved with everything else in the log. The
-@@ -1101,8 +1198,8 @@ static void clear_surface(uint32_t param)
+@@ -1101,8 +1202,8 @@ static void clear_surface(uint32_t param)
   * format samples nothing and the caller keeps the vertex colour, which is
   * visibly wrong rather than quietly wrong.
   *
@@ -14538,7 +14579,7 @@ index fa82d87..bd7e9a6 100644
   */
  /* Off the edge of the texture, the way the title asked for.
   *
-@@ -1122,10 +1219,6 @@ static uint32_t wrap_coord(uint32_t c, uint32_t size, uint32_t mode)
+@@ -1122,10 +1223,6 @@ static uint32_t wrap_coord(uint32_t c, uint32_t size, uint32_t mode)
          return 0;
      if (mode == 1)                         /* wrap */
          return (uint32_t)(((sc % n) + n) % n);
@@ -14549,7 +14590,7 @@ index fa82d87..bd7e9a6 100644
      return sc < 0 ? 0u : (sc >= n ? size - 1 : c);   /* clamp, and the rest */
  }
  
-@@ -1145,7 +1238,6 @@ static uint32_t linear_twin(uint32_t fmt)
+@@ -1145,7 +1242,6 @@ static uint32_t linear_twin(uint32_t fmt)
  {
      switch (fmt) {
      case 0x00: return 0x13;                /* L8        -> LIN_L8        */
@@ -14557,7 +14598,7 @@ index fa82d87..bd7e9a6 100644
      case 0x02: return 0x10;                /* A1R5G5B5  -> LIN_A1R5G5B5  */
      case 0x03: return 0x1C;                /* X1R5G5B5  -> LIN_X1R5G5B5  */
      case 0x04: return 0x1D;                /* A4R4G4B4  -> LIN_A4R4G4B4  */
-@@ -1153,13 +1245,87 @@ static uint32_t linear_twin(uint32_t fmt)
+@@ -1153,13 +1249,87 @@ static uint32_t linear_twin(uint32_t fmt)
      case 0x06: return 0x12;                /* A8R8G8B8  -> LIN_A8R8G8B8  */
      case 0x07: return 0x1E;                /* X8R8G8B8  -> LIN_X8R8G8B8  */
      case 0x19: return 0x1F;                /* A8        -> LIN_A8        */
@@ -14647,7 +14688,7 @@ index fa82d87..bd7e9a6 100644
  static int sample_tex(const Texture *t, uint32_t face_offset,
                        uint32_t u, uint32_t v, uint32_t *argb)
  {
-@@ -1169,27 +1335,10 @@ static int sample_tex(const Texture *t, uint32_t face_offset,
+@@ -1169,27 +1339,10 @@ static int sample_tex(const Texture *t, uint32_t face_offset,
  
      if (!t->valid)
          return 0;
@@ -14675,7 +14716,7 @@ index fa82d87..bd7e9a6 100644
      if (d3d8_format_dxt_block_bytes(fmt)) {
          /* Decoded blocks, direct-mapped by address. Every texel of a DXT
           * texture decodes its whole 4x4 block, and bilinear reads four
-@@ -1210,10 +1359,8 @@ static int sample_tex(const Texture *t, uint32_t face_offset,
+@@ -1210,10 +1363,8 @@ static int sample_tex(const Texture *t, uint32_t face_offset,
          if (cache[slot].key != key || cache[slot].fmt != fmt
              || cache[slot].raw[0] != raw[0] || cache[slot].raw[1] != raw[1]) {
              uint32_t i;
@@ -14688,7 +14729,7 @@ index fa82d87..bd7e9a6 100644
              cache[slot].key = key;
              cache[slot].fmt = fmt;
              cache[slot].raw[0] = raw[0];
-@@ -1317,9 +1464,6 @@ static int sample_tex(const Texture *t, uint32_t face_offset,
+@@ -1317,9 +1468,6 @@ static int sample_tex(const Texture *t, uint32_t face_offset,
      case 0x1F:                                      /* LIN_A8 */
          *argb = ((uint32_t)p[u] << 24) | 0x00FFFFFFu;
          return 1;
@@ -14698,7 +14739,7 @@ index fa82d87..bd7e9a6 100644
  
      /* 4:2:2 packed YUV, two texels per four bytes.
       *
-@@ -1441,25 +1585,10 @@ static void dump_texture_bmp(uint32_t seq)
+@@ -1441,25 +1589,10 @@ static void dump_texture_bmp(uint32_t seq)
   * playback rate. */
  static uint8_t *s_surface;          /* host address of surface row 0 */
  
@@ -14724,7 +14765,7 @@ index fa82d87..bd7e9a6 100644
      if (surface_hits_image(base, (s_gpu.clip_y + s_gpu.clip_h) * s_gpu.pitch))
          return 0;
      s_surface = (uint8_t *)mem + base;
-@@ -1497,25 +1626,24 @@ static void blend_factor(uint32_t f, const float s[4], const float d[4],
+@@ -1497,25 +1630,24 @@ static void blend_factor(uint32_t f, const float s[4], const float d[4],
      }
  }
  
@@ -14756,7 +14797,7 @@ index fa82d87..bd7e9a6 100644
  
      /* Blending, with the GL factor set and equations the NV2A takes.
       *
-@@ -1529,9 +1657,11 @@ static void put_pixel(uint8_t *mem, uint32_t bpp, int x, int y, uint32_t argb)
+@@ -1529,9 +1661,11 @@ static void put_pixel(uint8_t *mem, uint32_t bpp, int x, int y, uint32_t argb)
          float sc[4], dc[4], sf[4], df[4], out[4];
          int k;
          if (bpp == 4) {
@@ -14770,7 +14811,7 @@ index fa82d87..bd7e9a6 100644
              dst = 0xFF000000u | ((t & 0xF800u) << 8) | ((t & 0x07E0u) << 5)
                  | ((t & 0x001Fu) << 3);
          }
-@@ -1564,131 +1694,33 @@ static void put_pixel(uint8_t *mem, uint32_t bpp, int x, int y, uint32_t argb)
+@@ -1564,131 +1698,33 @@ static void put_pixel(uint8_t *mem, uint32_t bpp, int x, int y, uint32_t argb)
          if (keep == 0xFFFFFFFFu)
              return;
          if (bpp == 4) {
@@ -14917,7 +14958,7 @@ index fa82d87..bd7e9a6 100644
  /* Half-space fill. Barycentric edge functions rather than scanline slopes:
   * the same test decides both windings, so a title that emits clockwise
   * triangles does not silently render nothing. */
-@@ -1701,23 +1733,14 @@ static void raster_triangle(const float a[2], const float b[2],
+@@ -1701,23 +1737,14 @@ static void raster_triangle(const float a[2], const float b[2],
      float area;
      int minx, maxx, miny, maxy, x, y;
      int textured = uv && s_gpu.texs[0].valid;
@@ -14942,7 +14983,7 @@ index fa82d87..bd7e9a6 100644
      /* Where this batch writes. The same check the per-pixel path made, made
       * once: a surface address landing on the title's own image is no safer
       * one pixel at a time than 4.9 MB at once. */
-@@ -1758,21 +1781,6 @@ static void raster_triangle(const float a[2], const float b[2],
+@@ -1758,21 +1785,6 @@ static void raster_triangle(const float a[2], const float b[2],
                  uint32_t texel;
                  float su = (w1 * uv[0][0] + w2 * uv[1][0] + w0 * uv[2][0]) / area;
                  float sv = (w1 * uv[0][1] + w2 * uv[1][1] + w0 * uv[2][1]) / area;
@@ -14964,7 +15005,7 @@ index fa82d87..bd7e9a6 100644
                  if (su < 0.0f) su = 0.0f;
                  if (sv < 0.0f) sv = 0.0f;
                  if (sample_texture((uint32_t)su, (uint32_t)sv, &texel)) {
-@@ -1897,14 +1905,16 @@ static uint32_t vertex_color(uint32_t index)
+@@ -1897,14 +1909,16 @@ static uint32_t vertex_color(uint32_t index)
   * fixed-function batch shares the program path's near-plane clipping,
   * texturing, combiners and depth buffer.
   *
@@ -14986,7 +15027,7 @@ index fa82d87..bd7e9a6 100644
  }
  
  /* Fixed-function vertex lighting (SET_LIGHTING_ENABLE).
-@@ -1918,9 +1928,7 @@ static int batch_is_ffp(void)
+@@ -1918,9 +1932,7 @@ static int batch_is_ffp(void)
   * emission + material ambient * global ambient into SCENE_AMBIENT_COLOR, so
   * the hardware sum is simply
   *   colour = scene_ambient + sum_i atten_i * (ambient_i + diffuse_i * max(0, N.L_i))
@@ -14997,7 +15038,7 @@ index fa82d87..bd7e9a6 100644
   *
   * ponytail: normals go through the model-view matrix itself rather than the
   * inverse transpose (exact for rotations and uniform scale), no specular, no
-@@ -1928,22 +1936,6 @@ static int batch_is_ffp(void)
+@@ -1928,22 +1940,6 @@ static int batch_is_ffp(void)
   * wrong rather than dark. */
  #define NV_LIGHTS 8
  
@@ -15020,7 +15061,7 @@ index fa82d87..bd7e9a6 100644
  /* RECOMP_FFP_FLIP_NORMALS: a compatibility option, off by default. See
   * lit_color(). */
  static int ffp_flip_normals(void)
-@@ -1959,7 +1951,7 @@ static int lit_color(uint32_t index, float out[4])
+@@ -1959,7 +1955,7 @@ static int lit_color(uint32_t index, float out[4])
  {
      const float *mv = (const float *)&s_reg[0x0480 / 4];
      float pos[4], nrm[4], vc[4], e[3], n[3], len;
@@ -15029,7 +15070,7 @@ index fa82d87..bd7e9a6 100644
      int i, have_vc;
  
      if (!s_reg[0x0314 / 4] || !s_gpu.attr[2].size)
-@@ -1996,16 +1988,6 @@ static int lit_color(uint32_t index, float out[4])
+@@ -1996,16 +1992,6 @@ static int lit_color(uint32_t index, float out[4])
      }
  
      out[0] = reg_f(0x0A10); out[1] = reg_f(0x0A14); out[2] = reg_f(0x0A18);
@@ -15046,7 +15087,7 @@ index fa82d87..bd7e9a6 100644
      for (i = 0; i < NV_LIGHTS; i++) {
          uint32_t kind = (mask >> (2 * i)) & 3, b = 0x1000 + (uint32_t)i * 0x80;
          float l[3], att = 1.0f, ndl, amb[3], dif[3];
-@@ -2045,77 +2027,6 @@ static int lit_color(uint32_t index, float out[4])
+@@ -2045,77 +2031,6 @@ static int lit_color(uint32_t index, float out[4])
      return 1;
  }
  
@@ -15124,7 +15165,7 @@ index fa82d87..bd7e9a6 100644
  /* One fixed-function vertex, in the shape a vertex program produces. */
  static int ffp_vertex(uint32_t index, Nv2aVshOutput *out)
  {
-@@ -2137,19 +2048,10 @@ static int ffp_vertex(uint32_t index, Nv2aVshOutput *out)
+@@ -2137,19 +2052,10 @@ static int ffp_vertex(uint32_t index, Nv2aVshOutput *out)
      if (fabsf(w) <= 1e-6f)
          return 0;
  
@@ -15147,7 +15188,7 @@ index fa82d87..bd7e9a6 100644
      out->pos[3] = w;
  
      if (!lit_color(index, c) && !fetch_attr(color_attr(), index, c))
-@@ -2160,9 +2062,6 @@ static int ffp_vertex(uint32_t index, Nv2aVshOutput *out)
+@@ -2160,9 +2066,6 @@ static int ffp_vertex(uint32_t index, Nv2aVshOutput *out)
      fetch_attr(texcoord_attr(), index, out->tex[0]);
      for (st = 1; st < 4; st++)
          fetch_attr(&s_gpu.attr[9 + st], index, out->tex[st]);
@@ -15157,7 +15198,7 @@ index fa82d87..bd7e9a6 100644
      return 1;
  }
  
-@@ -2197,6 +2096,53 @@ static int batch_is_screen_space(void)
+@@ -2197,6 +2100,53 @@ static int batch_is_screen_space(void)
      float p[4], lo_x, hi_x, lo_y, hi_y;
      uint32_t i;
  
@@ -15211,7 +15252,7 @@ index fa82d87..bd7e9a6 100644
      if (!s_gpu.clip_w || !s_gpu.clip_h || !s_gpu.idx_count)
          return 0;
      if (!fetch_attr(&s_gpu.attr[0], s_gpu.idx[0], p))
-@@ -2396,46 +2342,11 @@ static void raster_indexed(uint32_t i0, uint32_t i1, uint32_t i2, uint32_t argb)
+@@ -2396,46 +2346,11 @@ static void raster_indexed(uint32_t i0, uint32_t i1, uint32_t i2, uint32_t argb)
   * the title does reads it back, so a float buffer per zeta offset is enough. */
  #define NV_ZBUF_W 1280   /* 640x480 at 2x2 anti-aliasing */
  #define NV_ZBUF_H 1024
@@ -15260,7 +15301,7 @@ index fa82d87..bd7e9a6 100644
  static float zclear_value(void)
  {
      /* Zeta format in SURFACE_FORMAT bits 4-7: 1 is Z16, 2 is Z24S8. */
-@@ -2460,32 +2371,50 @@ static float *zbuf_current(int create)
+@@ -2460,32 +2375,50 @@ static float *zbuf_current(int create)
      if (!s_zbufs[i].z)
          return NULL;
      s_zbufs[i].offset = s_gpu.zeta_offset;
@@ -15323,7 +15364,7 @@ index fa82d87..bd7e9a6 100644
      default:    return 1;
      }
  }
-@@ -2543,75 +2472,83 @@ static uint32_t tex_face_stride(const Texture *t)
+@@ -2543,75 +2476,83 @@ static uint32_t tex_face_stride(const Texture *t)
      return (total + 127u) & ~127u;
  }
  
@@ -15460,7 +15501,7 @@ index fa82d87..bd7e9a6 100644
          return;
      }
      if (sample_tex(t, face, (uint32_t)(int32_t)floorf(u),
-@@ -2621,96 +2558,9 @@ static void rc_texel(const Texture *t, uint32_t face, float u, float v,
+@@ -2621,96 +2562,9 @@ static void rc_texel(const Texture *t, uint32_t face, float u, float v,
          out[0] = out[1] = out[2] = out[3] = 1.0f;
  }
  
@@ -15558,7 +15599,7 @@ index fa82d87..bd7e9a6 100644
  {
      const Texture *t = &s_gpu.texs[st];
      uint32_t mode = (s_gpu.rc.stage_program >> (st * 5)) & 0x1F, j;
-@@ -2721,26 +2571,14 @@ static int rc_stage_fetch(int st, const float c[4], const float *cx,
+@@ -2721,26 +2575,14 @@ static int rc_stage_fetch(int st, const float c[4], const float *cx,
          out[0] = out[1] = out[2] = 0.0f; out[3] = 1.0f;
          return 1;
      case 1: case 2:                               /* PROJECT2D / 3D */
@@ -15587,7 +15628,7 @@ index fa82d87..bd7e9a6 100644
              return 1;
          }
          if (ax >= ay && ax >= az) {
-@@ -2753,7 +2591,7 @@ static int rc_stage_fetch(int st, const float c[4], const float *cx,
+@@ -2753,7 +2595,7 @@ static int rc_stage_fetch(int st, const float c[4], const float *cx,
          if (ma == 0.0f)
              ma = 1.0f;
          rc_texel(t, face * tex_face_stride(t), (sc / ma + 1.0f) * 0.5f,
@@ -15596,7 +15637,7 @@ index fa82d87..bd7e9a6 100644
          return 1;
      }
      case 4:                                       /* PASSTHRU */
-@@ -2831,57 +2669,86 @@ typedef struct {
+@@ -2831,57 +2673,86 @@ typedef struct {
      const Nv2aVshOutput *va, *vb, *vc;
      const float *a, *b, *c;
      float iw[3], uv[3][2], stc[3][4][4], vfog[3], fogc[4], inv_area;
@@ -15706,8 +15747,7 @@ index fa82d87..bd7e9a6 100644
 -}
 -
 -/* Rows y0, y0+step, ... < maxy of triangle T. */
--static void xf_rows(const XfTri *T, int y0, int step, XfCount *cnt)
-+static void xf_rows(const XfTri *T, int y0, int step, XfCount *cnt)
+ static void xf_rows(const XfTri *T, int y0, int step, XfCount *cnt)
  {
      const float *a = T->a, *b = T->b, *c = T->c;
      const Nv2aVshOutput *va = T->va, *vb = T->vb, *vc = T->vc;
@@ -15718,7 +15758,7 @@ index fa82d87..bd7e9a6 100644
      for (y = y0; y < T->maxy; y += step) {
          for (x = T->minx; x < T->maxx; x++) {
              float px = (float)x + 0.5f, py = (float)y + 0.5f;
-@@ -2895,20 +2762,7 @@ static void xf_rows(const XfTri *T, int y0, int step, XfCount *cnt)
+@@ -2895,20 +2766,7 @@ static void xf_rows(const XfTri *T, int y0, int step, XfCount *cnt)
                  continue;
              /* w1 is opposite a, w2 opposite b, w0 opposite c. */
              l0 = w1 * T->inv_area; l1 = w2 * T->inv_area; l2 = w0 * T->inv_area;
@@ -15740,7 +15780,7 @@ index fa82d87..bd7e9a6 100644
              {
                  float *zp = T->zb ? &T->zb[(size_t)y * NV_ZBUF_W + x] : NULL;
                  int shade = (s_gpu.color_mask & 0x01010101u) || s_gpu.alpha_test;
-@@ -2921,21 +2775,24 @@ static void xf_rows(const XfTri *T, int y0, int step, XfCount *cnt)
+@@ -2921,21 +2779,24 @@ static void xf_rows(const XfTri *T, int y0, int step, XfCount *cnt)
                  }
                  argb = 0;
                  if (shade) {
@@ -15775,7 +15815,7 @@ index fa82d87..bd7e9a6 100644
                          for (st = 0; st < 4 && keep; st++) {
                              if (!((s_gpu.rc.stage_program >> (st * 5)) & 0x1F)) {
                                  t[st][0] = t[st][1] = t[st][2] = 0.0f;
-@@ -2945,16 +2802,8 @@ static void xf_rows(const XfTri *T, int y0, int step, XfCount *cnt)
+@@ -2945,16 +2806,8 @@ static void xf_rows(const XfTri *T, int y0, int step, XfCount *cnt)
                              for (j = 0; j < 4; j++)
                                  tc[j] = (l0 * T->stc[0][st][j] + l1 * T->stc[1][st][j]
                                         + l2 * T->stc[2][st][j]) / pw;
@@ -15794,7 +15834,7 @@ index fa82d87..bd7e9a6 100644
                          }
                          if (!keep)
                              continue;
-@@ -2970,25 +2819,8 @@ static void xf_rows(const XfTri *T, int y0, int step, XfCount *cnt)
+@@ -2970,25 +2823,8 @@ static void xf_rows(const XfTri *T, int y0, int step, XfCount *cnt)
                              float tu, tv;
                              tu = (l0 * T->uv[0][0] + l1 * T->uv[1][0] + l2 * T->uv[2][0]) / pw;
                              tv = (l0 * T->uv[0][1] + l1 * T->uv[1][1] + l2 * T->uv[2][1]) / pw;
@@ -15822,7 +15862,7 @@ index fa82d87..bd7e9a6 100644
                                  argb = modulate(texel, col);
                          }
                          if (s_gpu.alpha_test
-@@ -3021,46 +2853,57 @@ static void xf_rows(const XfTri *T, int y0, int step, XfCount *cnt)
+@@ -3021,46 +2857,57 @@ static void xf_rows(const XfTri *T, int y0, int step, XfCount *cnt)
   * few cores for the title and the host.
   * ponytail: s_gpu.pixels/pixel_max in put_pixel are unsynchronised stats and
   * may undercount; nothing depends on them. */
@@ -15904,7 +15944,7 @@ index fa82d87..bd7e9a6 100644
              SetEvent(s_pool.done);
      }
      return 0;
-@@ -3079,6 +2922,8 @@ static int raster_pool_size(void)
+@@ -3079,6 +2926,8 @@ static int raster_pool_size(void)
          if (n < 1) n = 1;
          if (n > NV_RASTER_MAX_THREADS) n = NV_RASTER_MAX_THREADS;
          s_pool.n = n;
@@ -15913,7 +15953,7 @@ index fa82d87..bd7e9a6 100644
          if (n > 1) {
              s_pool.done = CreateEventA(NULL, FALSE, FALSE, NULL);
              for (k = 0; k < n - 1; k++) {
-@@ -3091,214 +2936,128 @@ static int raster_pool_size(void)
+@@ -3091,214 +2940,128 @@ static int raster_pool_size(void)
      return s_pool.n;
  }
  
@@ -16217,7 +16257,7 @@ index fa82d87..bd7e9a6 100644
  }
  
  static void raster_xf_triangle(const Nv2aVshOutput *va, const Nv2aVshOutput *vb,
-@@ -3319,15 +3078,12 @@ static void raster_xf_triangle(const Nv2aVshOutput *va, const Nv2aVshOutput *vb,
+@@ -3319,15 +3082,12 @@ static void raster_xf_triangle(const Nv2aVshOutput *va, const Nv2aVshOutput *vb,
      T.bpp = surface_bpp();
      T.textured = s_gpu.texs[0].valid && !s_xf_no_tex;
      T.use_rc = s_gpu.rc_seen && !no_rc;
@@ -16234,7 +16274,7 @@ index fa82d87..bd7e9a6 100644
          return;
      if (a[3] <= 0.0f || b[3] <= 0.0f || c[3] <= 0.0f) {
          s_gpu.tris_behind++;
-@@ -3397,27 +3153,37 @@ static void raster_xf_triangle(const Nv2aVshOutput *va, const Nv2aVshOutput *vb,
+@@ -3397,27 +3157,37 @@ static void raster_xf_triangle(const Nv2aVshOutput *va, const Nv2aVshOutput *vb,
          return;
      }
      s_gpu.xf_drawn++;
@@ -16292,7 +16332,7 @@ index fa82d87..bd7e9a6 100644
      s_gpu.tris_drawn++;
      note_drawn();
  }
-@@ -3432,124 +3198,432 @@ static void raster_xf_triangle(const Nv2aVshOutput *va, const Nv2aVshOutput *vb,
+@@ -3432,124 +3202,432 @@ static void raster_xf_triangle(const Nv2aVshOutput *va, const Nv2aVshOutput *vb,
   * race frame's triangles went this way.
   *
   * Clipping has to happen in clip space, but the D3D epilogue has already
@@ -16811,7 +16851,7 @@ index fa82d87..bd7e9a6 100644
  /* Does this batch run the title's vertex program? RECOMP_NO_VSH turns the
   * interpreter off (the batch then falls to the screen-space heuristics). */
  static int batch_uses_program(void)
-@@ -3568,19 +3642,8 @@ static int transform_vertex(uint32_t index, Nv2aVshOutput *out)
+@@ -3568,19 +3646,8 @@ static int transform_vertex(uint32_t index, Nv2aVshOutput *out)
  
      if (!batch_uses_program())
          return ffp_vertex(index, out);
@@ -16833,7 +16873,7 @@ index fa82d87..bd7e9a6 100644
      if (!nv2a_vsh_run((const float (*)[4])in, out))
          return 0;
      /* oPos.w == 0 comes from a program that never divided by w: x, y and z
-@@ -3593,6 +3656,12 @@ static int transform_vertex(uint32_t index, Nv2aVshOutput *out)
+@@ -3593,6 +3660,12 @@ static int transform_vertex(uint32_t index, Nv2aVshOutput *out)
       * result when a triangle's corners share one w. */
      if ((out->pos[3] == 0.0f || isinf(out->pos[3])) && !signbit(out->pos[3]))
          out->pos[3] = 1.0f;
@@ -16846,7 +16886,7 @@ index fa82d87..bd7e9a6 100644
      /* The program's viewport is in logical pixels; the surface may be larger
       * (anti-aliasing). */
      out->pos[0] *= s_gpu.aa_sx;
-@@ -3603,21 +3672,58 @@ static int transform_vertex(uint32_t index, Nv2aVshOutput *out)
+@@ -3603,21 +3676,58 @@ static int transform_vertex(uint32_t index, Nv2aVshOutput *out)
  static void xf_set_viewport(void)
  {
      const float *of = nv2a_vsh_constant(59);
@@ -16908,7 +16948,7 @@ index fa82d87..bd7e9a6 100644
      xf_set_viewport();
      {
          const VertexAttr *tc = texcoord_attr();
-@@ -3715,6 +3821,93 @@ static void raster_batch_program(void)
+@@ -3715,6 +3825,93 @@ static void raster_batch_program(void)
      }
      if (s_gpu.texs[0].valid)
          note_texture_use();
@@ -17002,7 +17042,7 @@ index fa82d87..bd7e9a6 100644
  
      switch (s_gpu.prim) {
      case NV_PRIM_TRIANGLES:
-@@ -3722,12 +3915,8 @@ static void raster_batch_program(void)
+@@ -3722,12 +3919,8 @@ static void raster_batch_program(void)
              raster_xf_clipped(&s_xf[i], &s_xf[i+1], &s_xf[i+2]);
          break;
      case NV_PRIM_TRIANGLE_STRIP:
@@ -17017,7 +17057,7 @@ index fa82d87..bd7e9a6 100644
          break;
      case NV_PRIM_TRIANGLE_FAN:
      case NV_PRIM_POLYGON:
-@@ -3745,14 +3934,2160 @@ static void raster_batch_program(void)
+@@ -3745,14 +3938,2188 @@ static void raster_batch_program(void)
              raster_xf_clipped(&s_xf[i], &s_xf[i+1], &s_xf[i+3]);
              raster_xf_clipped(&s_xf[i], &s_xf[i+3], &s_xf[i+2]);
          }
@@ -18678,6 +18718,10 @@ index fa82d87..bd7e9a6 100644
 + * A late flip goes at once when the title asked for that, as D3D's handler
 + * does, and otherwise at the next vblank; either way the schedule restarts
 + * from now, with no catch-up burst. */
++/* RECOMP_FRAME_HIST (fb_present.c): this frame's wait for its flip
++ * vblank, and the vblanks gone by since the last flip when it arrived. */
++volatile float g_fhist_flip_wait_ms;
++volatile unsigned g_fhist_vbl_gap;
 +static void gpu_pace_flip(void)
 +{
 +    static int hz = -1;
@@ -18712,8 +18756,28 @@ index fa82d87..bd7e9a6 100644
 +    }
 +    vbl = (now.QuadPart - t0.QuadPart) / period;
 +    target = last + interval;
-+    if (target <= vbl)                       /* late */
-+        target = (s_swap_late_now && s_swap_interval) ? vbl : vbl + 1;
++    g_fhist_vbl_gap = (unsigned)(vbl - last);   /* RECOMP_FRAME_HIST: vblanks gone by on arrival */
++    {
++        LARGE_INTEGER w0 = now;
++    if (target <= vbl) {                     /* late */
++        /* [lf1] RECOMP_LATE_FLIP_MS=<ms>: a swap that missed its vblank by
++         * less than that flips at once, as D3D's "late: flip now" bit asks.
++         * Nothing scans out here, so there is no tear to avoid, and waiting
++         * the whole next vblank turned a frame a few ms late into 33 ms:
++         * GunValkyrie's frames took 3-8 ms on the walker, yet in heavy
++         * scenes up to a fifth of them missed by a hair, from jitter in the
++         * main thread's hand-over (2026-12-23). 0, the default, waits. */
++        static LONGLONG late_ticks = -1;
++        if (late_ticks < 0) {
++            const char *e = getenv("RECOMP_LATE_FLIP_MS");
++            late_ticks = e ? freq.QuadPart * atoi(e) / 1000 : 0;
++        }
++        if ((s_swap_late_now && s_swap_interval)
++            || now.QuadPart - (t0.QuadPart + target * period) < late_ticks)
++            target = vbl;
++        else
++            target = vbl + 1;
++    }
 +    while (now.QuadPart < t0.QuadPart + target * period) {
 +        LONGLONG ms = (t0.QuadPart + target * period - now.QuadPart) * 1000 / freq.QuadPart;
 +        if (ms > 1)
@@ -18722,6 +18786,8 @@ index fa82d87..bd7e9a6 100644
 +            SwitchToThread();
 +        xbox_Nv2aAckKick();                   /* [si1] see xbox_Nv2aAckKick */
 +        QueryPerformanceCounter(&now);
++    }
++        g_fhist_flip_wait_ms = (float)((double)(now.QuadPart - w0.QuadPart) * 1000.0 / (double)freq.QuadPart);
 +    }
 +    xbox_Nv2aAckKick();
 +    last = target;
@@ -18982,6 +19048,8 @@ index fa82d87..bd7e9a6 100644
 +    }
 +    xbox_Nv2aAckKick();                       /* the title is released now */
 +    tp2_note(TP2_FLIP);                       /* [tp2] */
++    g_fhist_flip_wait_ms = (float)((double)(now.QuadPart - t0.QuadPart) * 1000.0 / (double)freq.QuadPart);
++    g_fhist_vbl_gap = xbox_VblankCount() - s_vbl_at_flip;
 +    s_vbl_at_flip = xbox_VblankCount();
 +    if (!c0.QuadPart)
 +        c0 = now;
@@ -19185,7 +19253,7 @@ index fa82d87..bd7e9a6 100644
  }
  
  static void raster_batch(void)
-@@ -3761,14 +6096,149 @@ static void raster_batch(void)
+@@ -3761,14 +6128,149 @@ static void raster_batch(void)
      uint32_t before = s_gpu.tris_drawn;
      int textured = 0;
  
@@ -19340,7 +19408,7 @@ index fa82d87..bd7e9a6 100644
          return;
      }
  
-@@ -3787,6 +6257,7 @@ static void raster_batch(void)
+@@ -3787,6 +6289,7 @@ static void raster_batch(void)
          }
      }
  
@@ -19348,7 +19416,7 @@ index fa82d87..bd7e9a6 100644
      switch (s_gpu.prim) {
      case NV_PRIM_TRIANGLES:
          for (i = 0; i + 2 < s_gpu.idx_count; i += 3)
-@@ -3794,14 +6265,9 @@ static void raster_batch(void)
+@@ -3794,14 +6297,9 @@ static void raster_batch(void)
                             vertex_color(s_gpu.idx[i]));
          break;
      case NV_PRIM_TRIANGLE_STRIP:
@@ -19366,7 +19434,7 @@ index fa82d87..bd7e9a6 100644
          break;
      case NV_PRIM_TRIANGLE_FAN:
      case NV_PRIM_POLYGON:
-@@ -3831,8 +6297,24 @@ static void raster_batch(void)
+@@ -3831,8 +6329,24 @@ static void raster_batch(void)
                             vertex_color(s_gpu.idx[i]));
          }
          break;
@@ -19392,7 +19460,7 @@ index fa82d87..bd7e9a6 100644
      }
      if (backend_draws())
          backend_flush(textured);
-@@ -3880,32 +6362,65 @@ static void frame_trace_flip(void)
+@@ -3880,32 +6394,65 @@ static void frame_trace_flip(void)
              s_ftrace = 0;
          return;
      }
@@ -19469,7 +19537,7 @@ index fa82d87..bd7e9a6 100644
  static void draw_primitive(void)
  {
      float v[4];
-@@ -3937,11 +6452,55 @@ static void draw_primitive(void)
+@@ -3937,11 +6484,55 @@ static void draw_primitive(void)
      {
          uint32_t t0 = s_gpu.tris_drawn;
          uint64_t p0 = s_gpu.pixels;
@@ -19527,7 +19595,7 @@ index fa82d87..bd7e9a6 100644
                      (s_gpu.xf_mode & 3) == 2 ? "PRG" : "FIX", s_gpu.prim,
                      s_gpu.idx_count, s_gpu.color_offset, s_gpu.clip_w,
                      s_gpu.clip_h, s_gpu.clip_x, s_gpu.clip_y, s_gpu.pitch,
-@@ -3951,7 +6510,157 @@ static void draw_primitive(void)
+@@ -3951,7 +6542,157 @@ static void draw_primitive(void)
                      s_gpu.blend_dfactor, s_gpu.blend_equation,
                      s_gpu.depth_test, s_gpu.depth_func, s_gpu.depth_mask,
                      s_gpu.tris_drawn - t0,
@@ -19686,7 +19754,7 @@ index fa82d87..bd7e9a6 100644
              if ((s_gpu.xf_mode & 3) == 2 && s_xf)
                  fprintf(stderr, "[FTRACE]     v0 %g %g %g %g  v1 %g %g  v2 %g %g%c",
                          s_xf[0].pos[0], s_xf[0].pos[1], s_xf[0].pos[2],
-@@ -3986,7 +6695,9 @@ static void draw_primitive(void)
+@@ -3986,7 +6727,9 @@ static void draw_primitive(void)
          }
      }
  
@@ -19697,7 +19765,7 @@ index fa82d87..bd7e9a6 100644
          static int shown;
          if (shown++ < 6) {
              fprintf(stderr, "  [GPU] prim %u, %u indices, pos attr:"
-@@ -4296,6 +7007,65 @@ static int imm_vertex_method(uint32_t method, uint32_t param)
+@@ -4296,6 +7039,65 @@ static int imm_vertex_method(uint32_t method, uint32_t param)
      }
      return 0;
  }
@@ -19763,7 +19831,7 @@ index fa82d87..bd7e9a6 100644
  /* The texture stage registers, all four stages. Stage i's registers are
   * 0x1B00 + 0x40*i onwards; only stage 0 used to be decoded, which was
   * enough for menus drawn one texture at a time and not for a 3D frame that
-@@ -4315,7 +7085,6 @@ static void tex_stage_method(uint32_t method, uint32_t param)
+@@ -4315,7 +7117,6 @@ static void tex_stage_method(uint32_t method, uint32_t param)
      case NV097_SET_TEXTURE_FORMAT:
          t->color = (param >> 8) & 0xFF;
          t->cube = (param >> 2) & 1;
@@ -19771,7 +19839,7 @@ index fa82d87..bd7e9a6 100644
          t->levels = (param >> 16) & 0xF;
          /* A swizzled texture carries its own dimensions here, as log2 in
           * BASE_SIZE_U/V. It has to: IMAGE_RECT describes a linear image, and
-@@ -4324,14 +7093,16 @@ static void tex_stage_method(uint32_t method, uint32_t param)
+@@ -4324,14 +7125,16 @@ static void tex_stage_method(uint32_t method, uint32_t param)
              t->width  = 1u << ((param >> 20) & 0xF);
              t->height = 1u << ((param >> 24) & 0xF);
          }
@@ -19790,7 +19858,7 @@ index fa82d87..bd7e9a6 100644
          t->addr_u =  param        & 0xF;
          t->addr_v = (param >>  8) & 0xF;
          break;
-@@ -4345,186 +7116,55 @@ static void tex_stage_method(uint32_t method, uint32_t param)
+@@ -4345,186 +7148,55 @@ static void tex_stage_method(uint32_t method, uint32_t param)
      case 0x1B14:                                  /* SET_TEXTURE_FILTER */
          t->filter = param;
          break;
@@ -20010,7 +20078,7 @@ index fa82d87..bd7e9a6 100644
          s_gpu.aa_sx = s_gpu.aa_sy = 1.0f;
          /* Stencil state as the hardware resets it: GL_ALWAYS, masks 0xFF,
           * GL_KEEP, until the title says otherwise. */
-@@ -4540,12 +7180,26 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
+@@ -4540,12 +7212,26 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
          s_gpu.min_x = s_gpu.min_y = 1e30f;
          s_gpu.max_x = s_gpu.max_y = -1e30f;
      }
@@ -20039,7 +20107,7 @@ index fa82d87..bd7e9a6 100644
          static int shown[8];
          int slot = -1;
          switch (method) {
-@@ -4563,6 +7217,15 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
+@@ -4563,6 +7249,15 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
                      subch, method, param);
      }
  
@@ -20055,7 +20123,7 @@ index fa82d87..bd7e9a6 100644
      if (s_ftrace == 2) {
          /* RECOMP_FRAME_TRACE_METHODS: every method of the traced frame,
           * less the bulk (vertex data, program and constant uploads). */
-@@ -4607,7 +7270,7 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
+@@ -4607,7 +7302,7 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
  
          if (!r)
              return;
@@ -20064,7 +20132,7 @@ index fa82d87..bd7e9a6 100644
              uint32_t va = xbox_Nv2aFenceWordVa();
  
              if (va) {
-@@ -4619,6 +7282,17 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
+@@ -4619,6 +7314,17 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
          *r = param;
          return;
      }
@@ -20082,7 +20150,7 @@ index fa82d87..bd7e9a6 100644
      if (subch != 0) {                      /* 3D class lives on subchannel 0 */
          note_unhandled(method, param);
          return;
-@@ -4634,29 +7308,47 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
+@@ -4634,29 +7340,47 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
          break;
      case NV097_SET_SURFACE_FORMAT:
          s_gpu.format = param;
@@ -20138,7 +20206,7 @@ index fa82d87..bd7e9a6 100644
          break;
      case NV097_SET_BLEND_EQUATION:
          s_gpu.blend_equation = param;
-@@ -4687,7 +7379,9 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
+@@ -4687,7 +7411,9 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
      case 0x09C0: memcpy(&s_gpu.fog_param[0], &param, 4); break;
      case 0x09C4: memcpy(&s_gpu.fog_param[1], &param, 4); break;
      case 0x17C8:                                  /* CLEAR_REPORT_VALUE */
@@ -20148,7 +20216,7 @@ index fa82d87..bd7e9a6 100644
          break;
      case 0x17CC:                                  /* SET_ZPASS_PIXEL_COUNT_ENABLE */
          s_gpu.zpass_enable = param;
-@@ -4702,10 +7396,46 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
+@@ -4702,10 +7428,46 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
           * The report DMA object starts at physical 0 here, as D3D sets it. */
          uint8_t *mem = (uint8_t *)xbox_GetMemoryOffset();
          uint32_t at = dma_resolve(param & 0x00FFFFFFu);
@@ -20199,7 +20267,7 @@ index fa82d87..bd7e9a6 100644
          break;
      }
      case NV097_SET_BLEND_COLOR:
-@@ -4718,11 +7448,42 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
+@@ -4718,11 +7480,42 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
          s_gpu.blend_dfactor = param;
          break;
      case NV097_CLEAR_SURFACE:
@@ -20242,7 +20310,7 @@ index fa82d87..bd7e9a6 100644
          if (param & 0x01)                         /* Z */
              zbuf_clear();
          break;
-@@ -4737,6 +7498,7 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
+@@ -4737,6 +7530,7 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
              /* Three ways a batch can have arrived, and only one is in use at
               * a time: vertices completed by SET_VERTEX4F, a payload written
               * with INLINE_ARRAY, or indices into the title's own arrays. */
@@ -20250,7 +20318,7 @@ index fa82d87..bd7e9a6 100644
              if (s_gpu.imm_count)
                  draw_immediate();
              else if (s_gpu.inline_count)
-@@ -4778,6 +7540,11 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
+@@ -4778,6 +7572,11 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
  
      case NV097_ARRAY_ELEMENT16:
          /* Two 16-bit indices per parameter word. */
@@ -20262,7 +20330,7 @@ index fa82d87..bd7e9a6 100644
          if (s_gpu.prim && s_gpu.idx_count + 2 <= NV_MAX_INDICES) {
              s_gpu.idx[s_gpu.idx_count++] = (uint16_t)(param & 0xFFFF);
              s_gpu.idx[s_gpu.idx_count++] = (uint16_t)(param >> 16);
-@@ -4788,25 +7555,6 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
+@@ -4788,25 +7587,6 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
          if (s_gpu.prim && s_gpu.idx_count < NV_MAX_INDICES)
              s_gpu.idx[s_gpu.idx_count++] = param;
          break;
@@ -20288,7 +20356,7 @@ index fa82d87..bd7e9a6 100644
  
      case NV097_SET_FLIP_READ:
          if (s_ftrace == 2)
-@@ -4829,31 +7577,43 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
+@@ -4829,31 +7609,43 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
                           ? (s_gpu.flip_write + 1) % s_gpu.flip_modulo
                           : s_gpu.flip_write + 1;
          s_gpu.flips++;
@@ -20348,7 +20416,7 @@ index fa82d87..bd7e9a6 100644
          /* Hand the window a copy of the frame just finished.
           *
           * The buffer the title has finished is the one the last batch drew
-@@ -4875,6 +7635,8 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
+@@ -4875,6 +7667,8 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
              uint32_t pitch = s_gpu.drawn_offset ? s_gpu.drawn_pitch
                                                  : s_gpu.pitch;
              if (done) {
@@ -20357,7 +20425,7 @@ index fa82d87..bd7e9a6 100644
                  xbox_FramebufferWindowSet(dma_resolve(done), pitch);
                  xbox_FramebufferWindowSetAA(s_gpu.aa_sy > 1.5f ? 2 : 1);
                  xbox_FramebufferWindowPresent(dma_resolve(done), pitch);
-@@ -4897,15 +7659,26 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
+@@ -4897,15 +7691,26 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
                      if (f) { fclose(f); on = 1; }
                  }
                  s_flip_dumping = on;
@@ -20386,7 +20454,7 @@ index fa82d87..bd7e9a6 100644
              static unsigned n;
              if (n++ < 8) {
                  fprintf(stderr, "  [GPU] flip %u: read=%u write=%u\n",
-@@ -4913,21 +7686,8 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
+@@ -4913,21 +7718,8 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
                  fflush(stderr);
              }
          }
@@ -20409,7 +20477,7 @@ index fa82d87..bd7e9a6 100644
  
      /* Vertex programs and their constants: forwarded as they arrive. */
      case 0x1E94:                                  /* TRANSFORM_EXECUTION_MODE */
-@@ -4961,15 +7721,10 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
+@@ -4961,15 +7753,10 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
      case 0x0354: s_gpu.depth_func = param; break; /* DEPTH_FUNC */
      case 0x035C: s_gpu.depth_mask = param; break; /* DEPTH_MASK */
      case 0x0214: s_gpu.zeta_offset = param; break;/* SURFACE_ZETA_OFFSET */
@@ -20427,7 +20495,7 @@ index fa82d87..bd7e9a6 100644
  
      default:
          if (method >= 0x0260 && method < 0x0280) {         /* ALPHA_ICW(i) */
-@@ -5001,25 +7756,60 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
+@@ -5001,25 +7788,60 @@ void nv2a_pb_exec_method(uint32_t subch, uint32_t method, uint32_t param)
           * them -- so they are constants that happen to arrive by method.
           * Dropped, every vertex program put its whole batch at the origin:
           * no 3D anywhere, and a black car on the garage screen. */
@@ -20501,7 +20569,7 @@ index fa82d87..bd7e9a6 100644
              break;
          }
          if (method >= 0x0B00 && method < 0x0B80) {    /* TRANSFORM_PROGRAM(i) */
-@@ -5236,7 +8026,7 @@ void nv2a_pb_exec_report(void)
+@@ -5236,7 +8058,7 @@ void nv2a_pb_exec_report(void)
          last_flips = s_gpu.flips;
          last_ms = now;
      }
@@ -20510,7 +20578,7 @@ index fa82d87..bd7e9a6 100644
      fprintf(stderr, "[GPU] surface 0x%08X pitch %u clip %ux%u+%u+%u"
                      " clears %u | %u unhandled methods (%d distinct)\n",
              s_gpu.color_offset, s_gpu.pitch, s_gpu.clip_w, s_gpu.clip_h,
-@@ -5352,3 +8142,64 @@ void nv2a_pb_exec_report(void)
+@@ -5352,3 +8174,64 @@ void nv2a_pb_exec_report(void)
          s_unhandled_slot[(s_unhandled[i].method & 0x1FFC) / 4] = (uint16_t)(i + 1);
      fflush(stderr);
  }
@@ -29444,7 +29512,7 @@ index 0000000..f526b4b
 +#endif
 +#endif
 diff --git a/src/video/fb_present.c b/src/video/fb_present.c
-index cee70c0..6fc36cb 100644
+index cee70c0..9023d9d 100644
 --- a/src/video/fb_present.c
 +++ b/src/video/fb_present.c
 @@ -7,28 +7,92 @@
@@ -29715,7 +29783,72 @@ index cee70c0..6fc36cb 100644
  }
  
  void xbox_FramebufferWindowSet(uint32_t fb_va, uint32_t pitch)
-@@ -201,16 +275,20 @@ void xbox_FramebufferWindowPresent(uint32_t fb_va, uint32_t pitch)
+@@ -153,8 +227,64 @@ void xbox_FramebufferWindowSetAA(uint32_t sy)
+ }
+ 
+ /* Called by the pushbuffer executor when the title flips. */
++/* RECOMP_FRAME_HIST=1: every 600 flips, the spread of flip-to-flip times on
++ * the walker (median, 90th and 99th percentile, worst) and how many took
++ * longer than 20 ms and 34 ms -- one or two vblanks missed. Tells a steady
++ * slowdown from a hitch. */
++static int frame_hist_cmp(const void *a, const void *b)
++{
++    float x = *(const float *)a, y = *(const float *)b;
++    return (x > y) - (x < y);
++}
++static void frame_hist_tick(void)
++{
++    static int on = -1;
++    static LARGE_INTEGER f, last;
++    static float ms[600];
++    static unsigned n, late, late_gap2;
++    static double late_wait, ok_wait;
++    extern volatile float g_fhist_flip_wait_ms;
++    extern volatile unsigned g_fhist_vbl_gap;
++    LARGE_INTEGER now;
++    if (on < 0) {
++        const char *e = getenv("RECOMP_FRAME_HIST");
++        on = e && *e == '1';
++        QueryPerformanceFrequency(&f);
++    }
++    if (!on)
++        return;
++    QueryPerformanceCounter(&now);
++    if (last.QuadPart) {
++        float t = (float)((double)(now.QuadPart - last.QuadPart) * 1000.0 / (double)f.QuadPart);
++        if (t > 20.0f) {
++            late++;
++            late_wait += g_fhist_flip_wait_ms;
++            late_gap2 += g_fhist_vbl_gap >= 2;
++        } else {
++            ok_wait += g_fhist_flip_wait_ms;
++        }
++        ms[n++] = t;
++    }
++    last = now;
++    if (n == 600) {
++        unsigned i, over20 = 0, over34 = 0;
++        for (i = 0; i < n; i++) {
++            over20 += ms[i] > 20.0f;
++            over34 += ms[i] > 34.0f;
++        }
++        qsort(ms, n, sizeof ms[0], frame_hist_cmp);
++        fprintf(stderr, "[FHIST] flip ms: p50 %.1f p90 %.1f p99 %.1f max %.1f | >20ms %u >34ms %u"
++                        " | flip wait late %.1f ok %.1f, arrived 2+ vblanks after the last flip %u\n",
++                ms[300], ms[540], ms[594], ms[599], over20, over34,
++                late ? late_wait / late : 0.0, n > late ? ok_wait / (n - late) : 0.0, late_gap2);
++        n = late = late_gap2 = 0;
++        late_wait = ok_wait = 0;
++    }
++}
++
+ void xbox_FramebufferWindowPresent(uint32_t fb_va, uint32_t pitch)
+ {
++    frame_hist_tick();
+     const uint8_t *src;
+     LONG next;
+     uint32_t bpp, x, y;
+@@ -201,16 +331,20 @@ void xbox_FramebufferWindowPresent(uint32_t fb_va, uint32_t pitch)
              memset(dst, 0, (size_t)s_fb_width * 4);
          }
      }
@@ -29738,7 +29871,7 @@ index cee70c0..6fc36cb 100644
          memcpy(dst, s_present[s_present_idx],
                 (size_t)s_fb_width * s_fb_height * 4);
          copied = 1;
-@@ -241,76 +319,602 @@ void xbox_FramebufferWindowFrameStats(uint32_t draws)
+@@ -241,76 +375,602 @@ void xbox_FramebufferWindowFrameStats(uint32_t draws)
      InterlockedExchange(&s_frame_draws, (LONG)draws);
  }
  
@@ -30170,7 +30303,14 @@ index cee70c0..6fc36cb 100644
 +
 +/* Where the frame goes in a cw x ch client area. */
 +static void fit_rect(int cw, int ch, int *x, int *y, int *w, int *h)
-+{
+ {
+-    static int full;
+-    static RECT saved;
+-    static LONG_PTR saved_style;
+-    if (!full) {
+-        MONITORINFO mi;
+-        mi.cbSize = sizeof mi;
+-        if (!GetMonitorInfoA(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mi))
 +    int sw = display_width(), sh = (int)s_fb_height, k;
 +
 +    if (cw < 1) cw = 1;
@@ -30216,14 +30356,7 @@ index cee70c0..6fc36cb 100644
 +static WINDOWPLACEMENT s_fs_wp = { sizeof(WINDOWPLACEMENT) };
 +
 +static void toggle_fullscreen(HWND h)
- {
--    static int full;
--    static RECT saved;
--    static LONG_PTR saved_style;
--    if (!full) {
--        MONITORINFO mi;
--        mi.cbSize = sizeof mi;
--        if (!GetMonitorInfoA(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mi))
++{
 +    if (!s_is_fullscreen) {
 +        MONITORINFO mi = { sizeof(MONITORINFO) };
 +        if (!GetWindowPlacement(h, &s_fs_wp)
@@ -30393,7 +30526,7 @@ index cee70c0..6fc36cb 100644
          /* RECOMP_KEY_TRACE: each key as it arrives, edge-triggered.
           *
           * The obvious diagnostic -- sampling which keys are held, once a
-@@ -332,43 +936,23 @@ static LRESULT CALLBACK fb_wndproc(HWND h, UINT m, WPARAM w, LPARAM l)
+@@ -332,43 +992,23 @@ static LRESULT CALLBACK fb_wndproc(HWND h, UINT m, WPARAM w, LPARAM l)
      case WM_KEYUP:
      case WM_SYSKEYUP:
          xbox_InputKeySet((int)w, 0);
@@ -30448,7 +30581,7 @@ index cee70c0..6fc36cb 100644
      }
      return DefWindowProcA(h, m, w, l);
  }
-@@ -454,141 +1038,3903 @@ int xbox_FramebufferDumpBmp(const char *path)
+@@ -454,141 +1094,3903 @@ int xbox_FramebufferDumpBmp(const char *path)
      return 0;
  }
  
@@ -30743,10 +30876,7 @@ index cee70c0..6fc36cb 100644
 +            return k;
 +    return 100 + i;
 +}
- 
--    s_rgb = (uint32_t *)calloc((size_t)s_fb_width * s_fb_height, 4);
--    /* A window pinned to one address shows that memory and nothing else. */
--    fb_pinned = getenv("RECOMP_FB_VA") != NULL;
++
 +static int ov_page_rows(int page, int *rows)
 +{
 +    int all[OV_MAX_ROWS], n, i, m = 0, keep = s_ov.page;
@@ -30767,20 +30897,13 @@ index cee70c0..6fc36cb 100644
 +    }
 +    return m;
 +}
- 
--    fprintf(stderr, "  [FBWIN] framebuffer window open (%ux%u)\n",
--            s_fb_width, s_fb_height);
--    if (gpu_present_enabled())
--        gpu_present_init(hwnd, s_fb_width, s_fb_height);
++
 +/* The rows the menu shows now: the title card's, or the open category's. */
 +static int ov_rows(int *rows)
 +{
 +    return ov_page_rows(s_ov.page, rows);
 +}
- 
--    while (InterlockedCompareExchange(&s_fb_running, 1, 1)) {
--        MSG msg;
--        int paced = 0;
++
 +/* The item under the selection, keeping the selection on the list. */
 +static int ov_current(void)
 +{
@@ -34287,9 +34410,15 @@ index cee70c0..6fc36cb 100644
 +    bi.bmiHeader.biPlanes      = 1;
 +    bi.bmiHeader.biBitCount    = 32;
 +    bi.bmiHeader.biCompression = BI_RGB;
-+
-+    s_rgb = (uint32_t *)calloc((size_t)s_fb_width * s_fb_height, 4);
-+
+ 
+     s_rgb = (uint32_t *)calloc((size_t)s_fb_width * s_fb_height, 4);
+-    /* A window pinned to one address shows that memory and nothing else. */
+-    fb_pinned = getenv("RECOMP_FB_VA") != NULL;
+ 
+-    fprintf(stderr, "  [FBWIN] framebuffer window open (%ux%u)\n",
+-            s_fb_width, s_fb_height);
+-    if (gpu_present_enabled())
+-        gpu_present_init(hwnd, s_fb_width, s_fb_height);
 +    use_d3d = !s_cfg.gdi && d3d_init(hwnd);
 +    fprintf(stderr, "  [FBWIN] framebuffer window open (%ux%u, %s%s)\n",
 +            s_fb_width, s_fb_height,
@@ -34303,9 +34432,10 @@ index cee70c0..6fc36cb 100644
 +    xbox_InputSetPlayStation(s_cfg.playstation);
 +    volume_apply();
 +    xbox_PathSetSkipIntros(s_cfg.skip_intros);
-+
-+    while (InterlockedCompareExchange(&s_fb_running, 1, 1)) {
-+        MSG msg;
+ 
+     while (InterlockedCompareExchange(&s_fb_running, 1, 1)) {
+         MSG msg;
+-        int paced = 0;
 +        int have = 0, fresh, resized, fg_on, new_frame;
          while (PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE)) {
              TranslateMessage(&msg);
@@ -34454,7 +34584,7 @@ index cee70c0..6fc36cb 100644
          {
              /* One dump a few seconds in, so the title has had time to render
               * something rather than catching the first blank frame.
-@@ -599,53 +4945,109 @@ static DWORD WINAPI fb_thread(LPVOID unused)
+@@ -599,53 +5001,109 @@ static DWORD WINAPI fb_thread(LPVOID unused)
               * pushbuffer executor's own dump follows its draw surface. With
               * double buffering those are different buffers, and measuring
               * progress from the executor's dump reports a blank screen while
@@ -34585,7 +34715,7 @@ index cee70c0..6fc36cb 100644
          return;
      if (InterlockedCompareExchange(&s_fb_running, 1, 0) != 0)
          return;
-@@ -656,4 +5058,70 @@ void xbox_FramebufferWindowStart(void)
+@@ -656,4 +5114,70 @@ void xbox_FramebufferWindowStart(void)
          InterlockedExchange(&s_fb_running, 0);
  }
  

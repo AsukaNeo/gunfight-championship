@@ -3,11 +3,12 @@
  * layout, or a modern one; a mouse aim switch; and a Controls reference card
  * for each (KB guides/controls-template.md).
  *
- * Unreal Championship's layout, as its own Settings > Controller card draws
- * the DEFAULT preset (checked in game 2026-12-23):
+ * Unreal Championship's layout, the DEFAULT preset (DefUser.ini: Joy7, LT,
+ * is AltFire and Joy8, RT, is Fire; the player confirmed RT fires primary,
+ * 2026-12-24, after a swap here had put it on LT):
  *
  *   left stick   move (the D-pad moves too)    right stick  look
- *   LT           primary fire                  RT           secondary fire
+ *   RT           primary fire                  LT           secondary fire
  *   A            jump (left click too)         B / X        next / previous weapon
  *   Y            taunts and orders             Black (RB)   scoreboard
  *   White (LB)   stats                         Start        menu
@@ -15,8 +16,6 @@
  *
  * Modern (the default, agreed with the user 2026-12-23) changes only:
  *
- *   RT          primary fire (was LT)
- *   LT          secondary fire (was RT)
  *   RB          next weapon (B still does it)
  *   LB          previous weapon (X still does it)
  *   Back        scoreboard (voice channels needs Xbox Live, so it did nothing)
@@ -65,7 +64,8 @@ static volatile int s_mouse;            /* mouse aim, off until asked for */
  * Report bytes (usb_gamepad.c): 2 the digital buttons (up 0x01, down 0x02,
  * left 0x04, right 0x08, Start 0x10, Back 0x20, left click 0x40, right click
  * 0x80), 4..11 the analog ones (A B X Y Black White LT RT). */
-enum { R_DIG = 2, R_B = 5, R_X = 6, R_BLACK = 8, R_WHITE = 9, R_LT = 10, R_RT = 11 };
+enum { R_DIG = 2, R_B = 5, R_X = 6, R_BLACK = 8, R_WHITE = 9, R_LT = 10, R_RT = 11,
+       R_STICKS = 12 /* LX LY RX RY, int16 each */ };
 enum { D_DOWN = 0x02, D_BACK = 0x20 };
 
 static uint8_t either(uint8_t a, uint8_t b) { return a > b ? a : b; }
@@ -107,12 +107,10 @@ static int down_tap(int pad, int down)
 
 static void modern_report(int pad, uint8_t *r)
 {
-    uint8_t lt = r[R_LT], white = r[R_WHITE], black = r[R_BLACK];
+    uint8_t white = r[R_WHITE], black = r[R_BLACK];
 
     if (pad < 0 || pad > 3)
         return;
-    r[R_LT] = r[R_RT];                           /* triggers swapped */
-    r[R_RT] = lt;
     r[R_B] = either(r[R_B], black);              /* RB: next weapon */
     r[R_X] = either(r[R_X], white);              /* LB: previous weapon */
     r[R_BLACK] = (r[R_DIG] & D_BACK) ? 0xFF : 0; /* Back: scoreboard */
@@ -120,8 +118,38 @@ static void modern_report(int pad, uint8_t *r)
     r[R_WHITE] = (down_tap(pad, r[R_DIG] & D_DOWN) || (pad == 0 && stats_key())) ? 0xFF : 0;
 }
 
+/* The game's own stick deadzone is 40% of each axis (DefUser.ini JoyX..JoyV
+ * DeadZone=0.4), on top of the toolkit's 15% radial one: about half the
+ * stick did nothing, which a modern pad's player feels as a dead right stick.
+ * The game rescales past it, (v - 0.4) / 0.6 per axis (sub at 0x000FC1EF,
+ * read 2026-12-24), so starting every nonzero axis at 40% makes its
+ * response linear from the toolkit's deadzone out, diagonals included.
+ * Every scheme and source gets it, the mouse too (its own compensation is
+ * set to 0 below). */
+#define UC1_GAME_DZ 13108                    /* just over 0.4 * 32768 */
+
+static void sticks_report(uint8_t *r)
+{
+    int i;
+    for (i = 0; i < 4; i++) {
+        uint8_t *p = r + R_STICKS + 2 * i;
+        int v = (int16_t)(p[0] | (p[1] << 8)), m;
+        if (!v)
+            continue;
+        m = v < 0 ? -v : v;
+        if (m > 32767) m = 32767;
+        m = UC1_GAME_DZ + (int)((long)(32767 - UC1_GAME_DZ) * m / 32767);
+        v = v < 0 ? -m : m;
+        p[0] = (uint8_t)(v & 0xFF);
+        p[1] = (uint8_t)((v >> 8) & 0xFF);
+    }
+}
+
 static void report_hook(int pad, uint8_t *r)
 {
+    if (pad < 0 || pad > 3)
+        return;
+    sticks_report(r);
     if (s_scheme == UC1_MODERN)
         modern_report(pad, r);
 }
@@ -135,7 +163,7 @@ static void bind(InputBindings *b, int control, int vk)
 }
 
 /* Keys bind to the pad as the player holds it, before the report hook:
- * Right Ctrl is RT, which Modern makes primary fire, and so on. */
+ * Right Ctrl is RT, primary fire, and so on. */
 static void keys_hook(InputBindings *b)
 {
     if (s_scheme != UC1_MODERN)
@@ -172,10 +200,9 @@ static void mouse_apply(void)
         return;
     }
     mkb_configure("keys", "0");              /* the key map has the keys */
-    /* Before the report hook, so Modern's swap makes these primary and
-     * secondary fire in both schemes. */
-    mkb_configure("btn_left", s_scheme == UC1_MODERN ? "rt" : "lt");
-    mkb_configure("btn_right", s_scheme == UC1_MODERN ? "lt" : "rt");
+    mkb_configure("dz", "0");                /* the report hook clears the game's */
+    mkb_configure("btn_left", "rt");         /* primary fire */
+    mkb_configure("btn_right", "lt");        /* secondary fire */
     mkb_configure("btn_middle", "none");
     mkb_configure("btn_x1", "a");            /* jump */
     mkb_configure("btn_x2", "none");
@@ -199,7 +226,7 @@ static const char *const s_values[] = { "original", "modern" };
 static const FbGameChoice s_choice = {
     "Control scheme", "Layout",
     "Modern fires with RT and changes weapon with the bumpers, with the scoreboard on "
-    "Back and stats on a tap of D-pad down. Original is the 2002 layout, with primary fire on LT.",
+    "Back and stats on a tap of D-pad down. Original is the 2002 layout.",
     "input", "controls", "UC1_CONTROLS",
     2, s_names, s_values, UC1_MODERN, scheme_get, scheme_set
 };
@@ -248,12 +275,12 @@ static const FbControlsCard s_card_modern = {
 static const FbControlsCard s_card_original = {
     "Original controls",
     {
-        [UI_PAD_LT]     = "Primary fire",
+        [UI_PAD_LT]     = "Secondary fire",
         [UI_PAD_LB]     = "Stats",
         [UI_PAD_BACK]   = "Voice",
         [UI_PAD_LSTICK] = "Move; click: jump",
         [UI_PAD_DPAD]   = "Move",
-        [UI_PAD_RT]     = "Secondary fire",
+        [UI_PAD_RT]     = "Primary fire",
         [UI_PAD_RB]     = "Scoreboard",
         [UI_PAD_START]  = "Menu",
         [UI_PAD_Y]      = "Taunts and orders",
