@@ -190,6 +190,12 @@ static void uc1_default_env(void)
          * against 47-86 (2026-12-21). */
         { "RECOMP_GPU_8BIT",        "1" },
         { "RECOMP_GPU_16BIT",       "1" },   /* the Tutorial's last stage draws into an R5G6B5 target: 30 fps on the CPU rasteriser */
+        /* The fence moves with the title's semaphore releases, as the GPU
+         * reaches them. The default mirrors report work done before the
+         * pushbuffer walk has read it, and the engine then refilled vertex
+         * buffers still to be drawn: for a frame, meshes vanished and big
+         * translucent wedges crossed the view (DM-Molten, 2026-12-24). */
+        { "RECOMP_FENCE_SEM",       "1" },
         { "RECOMP_FB_WINDOW",       "1" },
         { "RECOMP_PRESENT_ON_CLEAR","1" },
         /* A batch with eye-space fog on is 3D. Terrain patches and meshes
