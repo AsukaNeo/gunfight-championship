@@ -228,7 +228,7 @@ static const FbControlsCard s_card_modern = {
     {
         [UI_PAD_LT]     = "Secondary fire",
         [UI_PAD_LB]     = "Previous weapon",
-        [UI_PAD_BACK]   = "Scoreboard",
+        [UI_PAD_BACK]   = "Scores",
         [UI_PAD_LSTICK] = "Move; click: jump",
         [UI_PAD_DPAD]   = "Move; tap down: stats",
         [UI_PAD_RT]     = "Primary fire",
@@ -238,7 +238,7 @@ static const FbControlsCard s_card_modern = {
         [UI_PAD_X]      = "Previous weapon",
         [UI_PAD_B]      = "Next weapon",
         [UI_PAD_A]      = "Jump",
-        [UI_PAD_RSTICK] = "Look; click: centre view",
+        [UI_PAD_RSTICK] = "Look; click: recentre",
     },
     "Keyboard: WASD move, arrows look, Space jump, Right Ctrl / Right Shift fire, Q E weapons, "
     "Tab scoreboard, F stats, T taunts, Enter menu.\n"
@@ -250,7 +250,7 @@ static const FbControlsCard s_card_original = {
     {
         [UI_PAD_LT]     = "Primary fire",
         [UI_PAD_LB]     = "Stats",
-        [UI_PAD_BACK]   = "Voice channels",
+        [UI_PAD_BACK]   = "Voice",
         [UI_PAD_LSTICK] = "Move; click: jump",
         [UI_PAD_DPAD]   = "Move",
         [UI_PAD_RT]     = "Secondary fire",
@@ -260,7 +260,7 @@ static const FbControlsCard s_card_original = {
         [UI_PAD_X]      = "Previous weapon",
         [UI_PAD_B]      = "Next weapon",
         [UI_PAD_A]      = "Jump",
-        [UI_PAD_RSTICK] = "Look; click: centre view",
+        [UI_PAD_RSTICK] = "Look; click: recentre",
     },
     "Jump again in the air to double jump; tap a direction twice to dodge.\n"
     "Mouse aim on: click primary fire, right click secondary fire, wheel next weapon, X1 jump."
