@@ -15,7 +15,7 @@
   ],
   "toolchain": "Xboxrecomp",
   "started": "2026-12-22",
-  "notes": "Alpha. Ladder matches against bots play from the menus to the scoreboard in full 3D at 60 fps on Vulkan, with Modern (twin-trigger) or Original controls. Needs your own copy (USA, version 1285). Known: one shadow can look wrong, split-screen is untested, and only some maps and modes have been played through.",
+  "notes": "1.0. The ladders, Survival and every mode play against bots in full 3D at 60 fps on Vulkan, with ragdoll deaths and Modern (twin-trigger) or Original controls. Needs your own copy (USA, version 1285). Known: one shadow can look wrong, split-screen is untested, and not every map has been played through.",
   "approach": "Static recompilation of the XBE to C with xboxrecomp; NV2A pushbuffers drawn by a Vulkan back end (Direct3D 11 fallback)",
   "maintainers": [
     {
@@ -34,7 +34,6 @@
     }
   ],
   "tags": [
-    "alpha",
     "launcher"
   ],
   "help": [

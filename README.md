@@ -18,17 +18,11 @@
   <a href="#getting-started">Getting started</a>
   &nbsp;·&nbsp; <a href="#controls-and-settings">Settings</a>
   &nbsp;·&nbsp; <a href="#if-something-goes-wrong">Troubleshooting</a>
+  &nbsp;·&nbsp; <a href="CHANGELOG.md">Changelog</a>
   &nbsp;·&nbsp; <a href="https://github.com/AsukaNeo/gunfight-championship/issues">Report a bug</a>
   &nbsp;·&nbsp; <a href="#more-from-me">More from me</a>
   &nbsp;·&nbsp; <a href="https://ko-fi.com/asukaneo">Support on Ko-fi</a>
 </p>
-
-> [!WARNING]
-> **Alpha (0.1).** Ladder matches play from the menus to the scoreboard, in full
-> 3D at 60 fps, but not every map and mode has been played through yet: see
-> [Known problems](#in-progress-and-known-issues). If something goes wrong, please
-> [open an issue](https://github.com/AsukaNeo/gunfight-championship/issues)
-> with `xbox_kernel.log` attached.
 
 ## About
 
@@ -41,8 +35,9 @@ it checks at start-up (see [Getting started](#getting-started)).
 
 ## What you get
 
-Ladder matches play from the menus to the scoreboard, with bots, weapons and
-effects.
+The ladders, Survival and every mode (deathmatch, capture the flag, bombing
+run and double domination) play against bots in full 3D at 60 fps, with
+weapons, effects, ragdoll deaths, music and sound.
 
 ### Enhancements
 
@@ -55,11 +50,11 @@ effects.
 - Xbox and PlayStation pads, or keyboard and mouse
 - Saves in a `saves` folder next to the exe
 
-### In progress and known issues
+### Known issues
 
-- Only some maps and modes have been played through so far
 - A shadow can look wrong in places
-- Split-screen and online play haven't been tried
+- Not every map has been played through end to end
+- Split-screen hasn't been tried, and online play (Xbox Live) is not available
 - Vulkan is the renderer; the Direct3D 11 fallback has had little testing
 - It has only been tested on an NVIDIA GeForce RTX 5080. Reports from other graphics cards are very welcome.
 

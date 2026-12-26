@@ -3,9 +3,8 @@ A recompilation of Unreal Championship for the original Xbox, running
 natively on Windows.
 https://github.com/AsukaNeo/gunfight-championship
 
-This is an ALPHA. Ladder matches play from the menus to the scoreboard, but
-not every map and mode has been played through yet (see KNOWN PROBLEMS). If
-something goes wrong, report it at
+The ladders, Survival and every mode play against bots in full 3D at 60 fps
+(see KNOWN PROBLEMS for what is left). If something goes wrong, report it at
 https://github.com/AsukaNeo/gunfight-championship/issues with xbox_kernel.log
 from this folder. Never attach game files.
 
@@ -36,9 +35,10 @@ CONTROLS
     (mouse aim is switched on in Settings > Controls).
 
 KNOWN PROBLEMS
-  - Only some maps and modes have been played through so far.
-  - Split-screen hasn't been tried.
   - A shadow can look wrong in places.
+  - Not every map has been played through end to end.
+  - Split-screen hasn't been tried; online play (Xbox Live) is not available.
+  - Only tested on an NVIDIA GeForce RTX 5080 so far.
 
 SETTINGS AND SAVES
   - F10 or Back+Start: settings (render resolution, renderer, controls),

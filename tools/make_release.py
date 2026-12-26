@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """make_release.py - build Gunfight Championship's downloadable zip. Run from the repo root.
 
-  py -3 tools/make_release.py --version 0.1.0-alpha [--xbe <default.xbe>]...
+  py -3 tools/make_release.py --version 1.0.0 [--xbe <default.xbe>]...
                               [--skip-build] [--allow-dirty]
 
 Release builds can only be made on a machine with the game: the code inside
