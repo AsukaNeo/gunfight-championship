@@ -7833,7 +7833,7 @@ index 61f352c..da36af8 100644
  }
  
 diff --git a/src/kernel/kernel_path.c b/src/kernel/kernel_path.c
-index b23dcb9..ecd7dae 100644
+index b23dcb9..9db5b62 100644
 --- a/src/kernel/kernel_path.c
 +++ b/src/kernel/kernel_path.c
 @@ -1,3 +1,4 @@
@@ -7841,7 +7841,21 @@ index b23dcb9..ecd7dae 100644
  /*
   * kernel_path.c - Xbox device-path translation
   *
-@@ -579,6 +580,193 @@ static void xbox_remember_host_path(const wchar_t *p)
+@@ -317,9 +318,10 @@ static int xbox_partition_device_digit(const char *xbox_path)
+         return 0;
+ 
+     rest = xbox_path + len + 1;
+-    /* Nothing below it, allowing for a single trailing separator. */
+-    if (*rest == '\\' || *rest == '/')
+-        rest++;
++    /* Nothing below it. With a trailing separator the path names the root
++     * directory of the partition's file system, not the raw volume: Unreal
++     * Championship lists Z:\*.ka through "\Device\Harddisk0\Partition5\"
++     * and found no ragdoll skeletons while that opened the image file. */
+     return *rest == '\0' ? digit : 0;
+ }
+ 
+@@ -579,6 +581,193 @@ static void xbox_remember_host_path(const wchar_t *p)
  
  
  
@@ -8035,7 +8049,7 @@ index b23dcb9..ecd7dae 100644
  BOOL xbox_translate_path(const char* xbox_path, xbox_host_char* host_path_buf, DWORD buf_size)
  {
      const char*  remainder = NULL;
-@@ -623,6 +811,13 @@ translate:
+@@ -623,6 +812,13 @@ translate:
      if (g_xbox_path_hook)
          g_xbox_path_hook(xbox_path);
      fprintf(stderr, "  [PATH] %s\n", xbox_path);
@@ -8049,7 +8063,7 @@ index b23dcb9..ecd7dae 100644
      fflush(stderr);
      {
          WCHAR remainder_wide[MAX_PATH];
-@@ -643,7 +838,10 @@ translate:
+@@ -643,7 +839,10 @@ translate:
              CreateDirectoryW(dir_path, NULL);
          } else {
              swprintf_s(host_path_buf, buf_size, L"%s\\%s", base_dir, remainder_wide);
@@ -8060,7 +8074,7 @@ index b23dcb9..ecd7dae 100644
  
          /* An empty remainder means the title opened the device itself, so
           * the join above leaves a trailing separator -- which CreateFileW
-@@ -657,6 +855,12 @@ translate:
+@@ -657,6 +856,12 @@ translate:
          }
  
          XBOX_TRACE(XBOX_LOG_PATH, "%s -> %S", xbox_path, host_path_buf);
