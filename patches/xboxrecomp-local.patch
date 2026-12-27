@@ -4162,7 +4162,7 @@ index 1259d2e..74bd52d 100644
   * in templates/runtime/recomp_types.h for generated code. */
  void xbox_Cpuid(uint32_t leaf, uint32_t subleaf, uint32_t out[4]);
 diff --git a/src/kernel/kernel_bridge.c b/src/kernel/kernel_bridge.c
-index 2c61727..9f72658 100644
+index 2c61727..9c9adb0 100644
 --- a/src/kernel/kernel_bridge.c
 +++ b/src/kernel/kernel_bridge.c
 @@ -94,8 +94,15 @@ static int bridge_va_mapped(uint32_t va, uint32_t bytes)
@@ -4883,7 +4883,40 @@ index 2c61727..9f72658 100644
          xbox_GuestCpuLeaveCallback(took);
      }
      xbox_DispatchGateLeave();
-@@ -2823,19 +3349,34 @@ static int kernel_call_isr(uint32_t vector)
+@@ -2710,6 +3236,24 @@ static void dpc_lock(void)
+     EnterCriticalSection(&g_dpc_lock);
+ }
+ 
++/* [dw1] A queued DPC wakes the timer thread, which runs it. On the console it
++ * runs as soon as the processor drops below DISPATCH; here it waited for the
++ * thread's next pass, up to 10 ms away. A title that stops a sound and polls
++ * until DirectSound's DPC has let it go spun for all of that, 3 to 9 ms a stop
++ * (Titanium Legion: three stops in a frame and the frame is late).
++ * xbox_HostTimerWake, below, ends the other timer loop's sleep, which is not
++ * the one in use without the one-CPU gate. RECOMP_DPC_WAKE=0 turns it off. */
++static void dpc_wake_timer(void);
++static int dpc_wake_on(void)
++{
++    static int on = -1;
++    if (on < 0) {
++        const char *e = getenv("RECOMP_DPC_WAKE");
++        on = !(e && *e == '0');
++    }
++    return on;
++}
++
+ int xbox_DpcQueue(uint32_t dpc, uint32_t arg1, uint32_t arg2)
+ {
+     LONG tail, next;
+@@ -2740,6 +3284,7 @@ int xbox_DpcQueue(uint32_t dpc, uint32_t arg1, uint32_t arg2)
+      * a DPC that no guest thread picks up at a raise would wait it out. */
+     if (xbox_DpcOnRaise())
+         xbox_HostTimerWake();
++    dpc_wake_timer();                                       /* [dw1] */
+     return 1;
+ }
+ 
+@@ -2823,19 +3368,34 @@ static int kernel_call_isr(uint32_t vector)
   * bit 24 to say the PCRTC block is the source. Without those the handler looks,
   * finds nothing, and correctly declines.
   *
@@ -4922,7 +4955,7 @@ index 2c61727..9f72658 100644
  
  /* Milliseconds on the performance counter, for the vblank schedule, the
   * kernel timers and the vblank ack wait. GetTickCount64 is not good enough
-@@ -3078,174 +3619,67 @@ static int kernel_vblank_mode(void)
+@@ -3078,174 +3638,67 @@ static int kernel_vblank_mode(void)
  /* The one vblank count. The tick increments it directly, the 60 Hz
   * schedule through kernel_vblank_count; only one of the two ever runs. */
  static volatile LONG g_vblank_total;
@@ -5147,7 +5180,7 @@ index 2c61727..9f72658 100644
  
  /* A software-method trap (xbox_Nv2aPgraphRaise) latched in PGRAPH: the
   * GPU thread asks, and the timer thread, which has a guest stack and a TIB,
-@@ -3296,87 +3730,56 @@ static void kernel_gpu_trap_tick(void)
+@@ -3296,87 +3749,56 @@ static void kernel_gpu_trap_tick(void)
      }
  }
  
@@ -5273,7 +5306,7 @@ index 2c61727..9f72658 100644
          if (n++ < 3)
              fprintf(stderr, "  [NV2A] vblank -> ISR %s\n",
                      claimed < 0 ? "not callable" :
-@@ -3432,6 +3835,473 @@ static int kernel_drain_dpcs(int *ran)
+@@ -3432,6 +3854,485 @@ static int kernel_drain_dpcs(int *ran)
      }
  }
  
@@ -5715,6 +5748,18 @@ index 2c61727..9f72658 100644
 +/* Until the next vblank or a posted method, at most 10 ms (the kernel timers
 + * are checked on the same loop). The last millisecond is a yield loop: a
 + * wait's wake-up is only as good as the 1 ms timer period. */
++static void dpc_wake_timer(void)                           /* [dw1] */
++{
++    if (dpc_wake_on() && g_timer_wake)
++        SetEvent(g_timer_wake);
++}
++
++/* Something for the timer thread to do before the next vblank. */
++static int timer_work_posted(void)                         /* [dw1] */
++{
++    return g_swm_state == 1 || (dpc_wake_on() && g_dpc_head != g_dpc_tail);
++}
++
 +static void kernel_timer_wait(void)
 +{
 +    LONGLONG due;
@@ -5733,11 +5778,11 @@ index 2c61727..9f72658 100644
 +            WaitForSingleObject(g_timer_wake, ms - 1);
 +        else
 +            Sleep(ms - 1);
-+        if (g_swm_state == 1)
++        if (timer_work_posted())
 +            return;
 +    }
 +    while (vblank_due_in() > 0 && vblank_due_in() * 1000 < s_vbl_freq.QuadPart * 2) {
-+        if (g_swm_state == 1)
++        if (timer_work_posted())
 +            return;
 +        SwitchToThread();
 +    }
@@ -5747,7 +5792,7 @@ index 2c61727..9f72658 100644
  /* The timer thread's drain, for tests/irq_progress: the timer thread itself
   * cannot start without a title's TLS image for its TIB. */
  int xbox_DpcDrainTimer(int *ran)
-@@ -3460,9 +4330,122 @@ int xbox_DpcDrainHere(void)
+@@ -3460,9 +4361,122 @@ int xbox_DpcDrainHere(void)
   * VOID KeInitializeDpc(PKDPC Dpc, PKDEFERRED_ROUTINE DeferredRoutine,
   *                       PVOID DeferredContext)
   *
@@ -5872,7 +5917,7 @@ index 2c61727..9f72658 100644
  static void bridge_KeInitializeDpc(void)
  {
      uint32_t dpc_va = STACK_ARG(0);
-@@ -3473,18 +4456,19 @@ static void bridge_KeInitializeDpc(void)
+@@ -3473,18 +4487,19 @@ static void bridge_KeInitializeDpc(void)
       * makes this memset write through NULL inside the bridge. The export
       * returns void, so refusing is doing nothing -- which is what the real
       * kernel does with an object it cannot write. */
@@ -5895,7 +5940,7 @@ index 2c61727..9f72658 100644
      g_eax = 0;
  }
  
-@@ -3698,9 +4682,19 @@ static int kernel_timer_paced(void)
+@@ -3698,9 +4713,19 @@ static int kernel_timer_paced(void)
  {
      static int paced = -1;
  
@@ -5918,7 +5963,7 @@ index 2c61727..9f72658 100644
      return paced;
  }
  
-@@ -3779,6 +4773,13 @@ static int kernel_fire_timers(long long now, long long *next_due_ms)
+@@ -3779,6 +4804,13 @@ static int kernel_fire_timers(long long now, long long *next_due_ms)
   * vblank or the 10 ms tick, and the title's vblank callback, which runs in
   * such a DPC, came up to 10 ms late -- the flip landed late with it. Now the
   * next pass comes within 1 ms while DPCs wait on the gate. */
@@ -5932,7 +5977,7 @@ index 2c61727..9f72658 100644
  static void kernel_timer_loop_ns(void)
  {
      const uint64_t ms = 1000000u;
-@@ -3848,6 +4849,7 @@ static DWORD WINAPI kernel_timer_thread(LPVOID unused)
+@@ -3848,6 +4880,7 @@ static DWORD WINAPI kernel_timer_thread(LPVOID unused)
          }
          g_fs_base = tib;
      }
@@ -5940,7 +5985,7 @@ index 2c61727..9f72658 100644
  
      if (!kernel_timer_paced()) {
          /* Neither the 60 Hz vblank nor the gate: the 10 ms tick, the
-@@ -3857,11 +4859,15 @@ static DWORD WINAPI kernel_timer_thread(LPVOID unused)
+@@ -3857,11 +4890,15 @@ static DWORD WINAPI kernel_timer_thread(LPVOID unused)
              long long timer_due;
              int ran;
  
@@ -5961,7 +6006,7 @@ index 2c61727..9f72658 100644
          }
      }
  
-@@ -3892,6 +4898,22 @@ static void kernel_set_timer(uint32_t timer_va, long long due_100ns,
+@@ -3892,6 +4929,22 @@ static void kernel_set_timer(uint32_t timer_va, long long due_100ns,
      int i, free_slot = -1;
      uint32_t was_set = 0;
  
@@ -5984,7 +6029,7 @@ index 2c61727..9f72658 100644
      if (!g_timer_started) {
          InitializeCriticalSection(&g_timer_lock);
          g_timer_started = 1;
-@@ -4183,6 +5205,9 @@ static HANDLE bridge_resolve_handle(uint32_t token)
+@@ -4183,6 +5236,9 @@ static HANDLE bridge_resolve_handle(uint32_t token)
      return (HANDLE)(uintptr_t)token;
  }
  
@@ -5994,7 +6039,7 @@ index 2c61727..9f72658 100644
  static HANDLE bridge_take_handle(uint32_t token)
  {
      if ((token & 0xFF000000u) == BRIDGE_HANDLE_TAG) {
-@@ -4874,6 +5899,16 @@ static void bridge_NtReadFile(void)
+@@ -4874,6 +5930,16 @@ static void bridge_NtReadFile(void)
                      got > 2 ? p[2] : 0, got > 3 ? p[3] : 0);
          fflush(stderr);
      }
@@ -6011,7 +6056,7 @@ index 2c61727..9f72658 100644
      bridge_write_iostatus(iostatus, ios.Status, (uint32_t)ios.Information);
      bridge_complete_file_io(STACK_ARG(1), STACK_ARG(2), STACK_ARG(3),
                              iostatus);
-@@ -5110,25 +6145,84 @@ static void bridge_NtQueryDirectoryFile(void)
+@@ -5110,25 +6176,84 @@ static void bridge_NtQueryDirectoryFile(void)
      bridge_write_iostatus(ios_va, ios.Status, (uint32_t)ios.Information);
  }
  
@@ -6100,7 +6145,7 @@ index 2c61727..9f72658 100644
      if (retlen_va) BRIDGE_MEM32(retlen_va) = (uint32_t)len;
  
      /* Say so when the buffer could not be filled.
-@@ -5471,6 +6565,77 @@ static void bridge_RtlRaiseException(void)
+@@ -5471,6 +6596,77 @@ static void bridge_RtlRaiseException(void)
      if (raise_count <= 10) {
          fprintf(stderr, "  [KERNEL] RtlRaiseException: record=0x%08X code=0x%08X (#%d)\n",
                  record_ptr, code, raise_count);
@@ -6178,7 +6223,7 @@ index 2c61727..9f72658 100644
          fflush(stderr);
      }
  
-@@ -5488,6 +6653,19 @@ static void bridge_RtlRaiseException(void)
+@@ -5488,6 +6684,19 @@ static void bridge_RtlRaiseException(void)
          _clearfp();
      }
  
@@ -6198,7 +6243,7 @@ index 2c61727..9f72658 100644
      g_eax = 0;
  }
  
-@@ -5677,10 +6855,12 @@ static void bridge_KeQueryBasePriorityThread(void)
+@@ -5677,10 +6886,12 @@ static void bridge_KeQueryBasePriorityThread(void)
      g_eax = h ? (uint32_t)xbox_KeQueryBasePriorityThread(h) : 0;
  }
  
@@ -6213,7 +6258,7 @@ index 2c61727..9f72658 100644
  }
  
  /* ── KeStallExecutionProcessor (ordinal 151, 1 arg) */
-@@ -6328,23 +7508,20 @@ static void bridge_IoSetIoCompletion(void)
+@@ -6328,23 +7539,20 @@ static void bridge_IoSetIoCompletion(void)
  
  static void bridge_IoStartNextPacket(void)
  {
@@ -6240,7 +6285,7 @@ index 2c61727..9f72658 100644
      g_eax = 0;
  }
  
-@@ -8539,6 +9716,8 @@ static void bridge_KePulseEvent(void)
+@@ -8539,6 +9747,8 @@ static void bridge_KePulseEvent(void)
          }
      }
      h = ke_shadow_lookup(guest_va);
@@ -6249,7 +6294,7 @@ index 2c61727..9f72658 100644
      if (!h)
          h = XBOX_TO_NATIVE(guest_va);
      if (h)
-@@ -8607,6 +9786,14 @@ static void bridge_KeResetEvent(void)
+@@ -8607,6 +9817,14 @@ static void bridge_KeResetEvent(void)
          }
      }
      h = ke_shadow_lookup(guest_va);
@@ -6264,7 +6309,7 @@ index 2c61727..9f72658 100644
      if (!h)
          h = XBOX_TO_NATIVE(guest_va);
      if (h)
-@@ -8622,9 +9809,11 @@ static void bridge_KeResumeThread(void)
+@@ -8622,9 +9840,11 @@ static void bridge_KeResumeThread(void)
      if (!hThread)
          hThread = XBOX_TO_NATIVE(STACK_ARG(0));
  
@@ -6279,7 +6324,7 @@ index 2c61727..9f72658 100644
          g_eax = 0;
  }
  
-@@ -8635,9 +9824,11 @@ static void bridge_KeSuspendThread(void)
+@@ -8635,9 +9855,11 @@ static void bridge_KeSuspendThread(void)
      if (!hThread)
          hThread = XBOX_TO_NATIVE(STACK_ARG(0));
  
@@ -6294,7 +6339,7 @@ index 2c61727..9f72658 100644
          g_eax = 0;
  }
  
-@@ -8839,6 +10030,16 @@ static void bridge_KeSetEventBoostPriority(void)
+@@ -8839,6 +10061,16 @@ static void bridge_KeSetEventBoostPriority(void)
      (void)increment;
  
      h = ke_shadow_lookup(guest_va);
@@ -6311,7 +6356,7 @@ index 2c61727..9f72658 100644
      if (!h)
          h = XBOX_TO_NATIVE(guest_va);
      if (h)
-@@ -8856,11 +10057,11 @@ static void bridge_KeSetPriorityProcess(void)
+@@ -8856,11 +10088,11 @@ static void bridge_KeSetPriorityProcess(void)
  }
  
  /* --- KeSetPriorityThread (ordinal 148, 2 args = 8 bytes) --- */
@@ -6326,7 +6371,7 @@ index 2c61727..9f72658 100644
  }
  
  /* --- KeTestAlertThread (ordinal 155, 1 arg = 4 bytes) --- */
-@@ -9334,6 +10535,7 @@ static void bridge_PsCreateSystemThread(void)
+@@ -9334,6 +10566,7 @@ static void bridge_PsCreateSystemThread(void)
      /* Fake handle until the worker path can write a real one. */
      if (xbox_handle_ptr)
          BRIDGE_MEM32(xbox_handle_ptr) = 0xBEEF0002;
@@ -6334,7 +6379,7 @@ index 2c61727..9f72658 100644
  
      if (start_routine) {
          recomp_func_t fn = recomp_lookup(start_routine);
-@@ -9905,9 +11107,9 @@ static int stdcall_args_for_ordinal(ULONG ordinal)
+@@ -9905,9 +11138,9 @@ static int stdcall_args_for_ordinal(ULONG ordinal)
      case  73: return 12;  /* IoInitializeIrp (3) */
      case  74: return  8;  /* IoInvalidDeviceRequest (2) */
      case  79: return 20;  /* IoSetIoCompletion (5) */
@@ -6347,7 +6392,7 @@ index 2c61727..9f72658 100644
      case  84: return 32;  /* IoSynchronousDeviceIoControlRequest (8) */
      case  85: return 20;  /* IoSynchronousFsdRequest (5) */
      case  86: return  0;  /* IofCallDriver (fastcall: args in ecx/edx) */
-@@ -10969,6 +12171,8 @@ static void kernel_thunk_dispatch_body(void)
+@@ -10969,6 +12202,8 @@ static void kernel_thunk_dispatch_body(void)
          DWORD now = GetTickCount();
          if (last_summary_tick == 0) last_summary_tick = now;
          if (now - last_summary_tick >= 2000 && g_kernel_call_count > 200) {
@@ -6356,7 +6401,7 @@ index 2c61727..9f72658 100644
              fprintf(stderr, "  [KERNEL] summary: %lld total calls, latest ordinal %u (slot %d) esp=0x%08X\n",
                      g_kernel_call_count, ordinal, slot, g_esp);
              /* And which ones, ranked. "Latest" names whatever the sample
-@@ -11175,6 +12379,151 @@ void xbox_kernel_set_ordinal_remap(const unsigned short *map, int count)
+@@ -11175,6 +12410,151 @@ void xbox_kernel_set_ordinal_remap(const unsigned short *map, int count)
      g_ordinal_remap_count = count;
  }
  
@@ -6508,7 +6553,7 @@ index 2c61727..9f72658 100644
  void xbox_kernel_bridge_init(void)
  {
      int i;
-@@ -11188,6 +12537,8 @@ void xbox_kernel_bridge_init(void)
+@@ -11188,6 +12568,8 @@ void xbox_kernel_bridge_init(void)
       * other thread. */
      xbox_DpcMarkGuestThread();
      guest_cpu_join();
@@ -6517,7 +6562,7 @@ index 2c61727..9f72658 100644
      fprintf(stderr, "  Kernel thunk bridge: resolving %d entries at 0x%08X\n",
              g_thunk_table_count, g_thunk_table_base);
  
-@@ -11321,3 +12672,17 @@ void xbox_kernel_bridge_init(void)
+@@ -11321,3 +12703,17 @@ void xbox_kernel_bridge_init(void)
              KERNEL_VA_BASE, KERNEL_VA_BASE + (resolved - 1) * 4);
  
  }
