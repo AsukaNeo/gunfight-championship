@@ -76,8 +76,8 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE UC1_VERSION="${UC1_VERSION}")
 # The exe's icon, the settings sidebar's logo, the title screen's wordmark and
 # the menu theme, from assets/ (src/gc.rc.in).
 set(UC1_ICON "${CMAKE_CURRENT_SOURCE_DIR}/assets/gc.ico")
-set(UC1_LOGO "${CMAKE_CURRENT_SOURCE_DIR}/assets/Gunfight.png")
-set(UC1_TITLE "${CMAKE_CURRENT_SOURCE_DIR}/assets/Gunfight2.png")
+set(UC1_LOGO "${CMAKE_CURRENT_SOURCE_DIR}/assets/Gunfight2.png")
+set(UC1_TITLE "${CMAKE_CURRENT_SOURCE_DIR}/assets/Gunfight.png")
 set(UC1_TITLE_MARK "${CMAKE_CURRENT_SOURCE_DIR}/assets/asukaneo-mark.png")
 set(UC1_THEME "${CMAKE_CURRENT_SOURCE_DIR}/assets/gc-theme.txt")
 set(UC1_VERSION_RC "0,0,0,0")

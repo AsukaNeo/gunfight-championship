@@ -85,7 +85,7 @@ weapons, effects, ragdoll deaths, music and sound.
    `default.xbe`, or drop either onto the exe. It checks that it's the right
    release first. A disc image is unpacked into a `game` folder next to the
    exe; a folder of game files is used where it is.
-3. You'll land on the title card: Play, Settings or Exit.
+3. You'll land on the title card: choose Play.
 
 To update, use the Update button on the title card when a new release is out,
 or unzip the new version over the old one. Your saves and settings stay put.
@@ -94,7 +94,7 @@ or unzip the new version over the old one. Your saves and settings stay put.
 
 Any Xbox-style controller works, and so do the DualShock 4 and DualSense. The keyboard and mouse work too.
 
-Press **F10** (or **Back+Start** on a pad) at any time for the settings menu. Everything is there, including a card of the controls for your pad or keyboard, and it's saved in `gunfightchampionship.ini` next to the game. **F11** switches between windowed and fullscreen, and **F12** takes a screenshot.
+Press **F10** (or **Back+Start** on a pad) at any time. It opens on a card of the controls; A or Enter goes on to the settings. Everything is there, including a card of the controls for your pad or keyboard, and it's saved in `gunfightchampionship.ini` next to the game. **F11** switches between windowed and fullscreen, and **F12** takes a screenshot.
 
 ## If something goes wrong
 
