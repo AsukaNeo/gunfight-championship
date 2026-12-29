@@ -523,12 +523,14 @@ static void uc1_portable_saves(const char *old_dir)
 }
 
 extern void xbox_LauncherRun(const char *version);
+extern void xbox_LauncherVersion(const char *version);
 extern int xbox_FramebufferWindowGpu(void);
 
 static void uc1_launcher(void)
 {
     const char *v = getenv("RECOMP_LAUNCHER");
     int on = v ? strcmp(v, "0") != 0 : !getenv("RECOMP_WATCHDOG_SECS") && !getenv("RECOMP_PAD_LIVE");
+    xbox_LauncherVersion(UC1_VERSION);    /* the About page, with or without the title card */
     /* A copy the game relaunched itself into (menu to match) goes straight
      * on: the player already pressed Play in the first one. */
     if (!on || getenv("RECOMP_RELAUNCHED"))

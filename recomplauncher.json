@@ -1,0 +1,41 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Gunfight Championship",
+  "repo": "AsukaNeo/gunfight-championship",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Unreal Championship disc for the original Xbox, USA release (version 1285): a disc image (.iso), or its folder with default.xbe",
+      "help": "Only the USA release, version 1285, works.",
+      "formats": [
+        { "type": "file", "extensions": ["iso", "xiso"] },
+        { "type": "folder" }
+      ],
+      "check": { "xdvdfs": "default.xbe", "file": "default.xbe" },
+      "into": "game",
+      "contains": ["default.xbe"],
+      "extract": "xdvdfs"
+    }
+  ],
+  "start": {
+    "program": ["gunfightchampionship.exe"],
+    "env": {
+      "RECOMP_LAUNCHER": "0",
+      "RECOMP_GAME_DIR": "{install}/game"
+    },
+    "opens": "game"
+  },
+  "saves": ["{install}/saves", "{install}/gunfightchampionship.ini"],
+  "folders": {
+    "saves": [{ "path": "{install}/saves" }],
+    "logs": [{ "path": "{install}/logs" }]
+  },
+  "system": {
+    "windows": { "version": "10" },
+    "minimum": {
+      "os": "64-bit Windows 10 or 11",
+      "gpu": "A graphics card with Vulkan"
+    }
+  }
+}
