@@ -15,6 +15,11 @@
 </p>
 
 <p align="center">
+  <a href="https://decompbuddy.com/games/unreal-championship-gunfight-championship-xbox"><img alt="Listed on Decomp Buddy" src="https://decompbuddy.com/badge.svg"></a>
+  <a href="https://decompbuddy.com/games/unreal-championship-gunfight-championship-xbox?install"><img alt="Install With Decomp Buddy" src="https://decompbuddy.com/install-button.svg"></a>
+</p>
+
+<p align="center">
   <a href="#getting-started">Getting started</a>
   &nbsp;·&nbsp; <a href="#controls-and-settings">Settings</a>
   &nbsp;·&nbsp; <a href="#if-something-goes-wrong">Troubleshooting</a>
